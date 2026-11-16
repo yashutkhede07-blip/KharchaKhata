@@ -15,105 +15,94 @@ SmokerKhata is a production-ready, multi-tenant shop management system designed 
 - **Success metric**: Monthly Recurring Revenue (MRR); churn tracked per shop in Django admin
 - **Strategy notes**: Free 14-day trial (no card required); data never deleted after expiry; 90-day export window post-expiry
 
-## Requirements
+---
 
-### Validated
+## Milestone History
 
-(None yet — ship to validate)
+### Milestone 1: MVP Core (v1.0) — ✅ COMPLETED
+Completed all 8 phases (83 requirements): Foundation & Auth, Item Master & Stock, Customer & Supplier Ledgers, POS Billing & Cash Book, Offline Sync Engine, Reports & Audit Log, Subscriptions & Admin, PWA Frontend & Capacitor configuration.
 
-### Active
+---
 
-- [ ] Phone OTP auth with multi-shop owner accounts and role-based access (owner, manager, cashier)
-- [ ] Customer udhaar ledger — append-only credit/payment entries, running balance, WhatsApp reminder, aging report
-- [ ] Supplier ledger — purchase bills, payments made, balance due
-- [ ] Item master — categories, variants, prices, barcodes, GST, active flag
-- [ ] POS billing — fast counter screen, mixed categories, cash/UPI/udhaar/split payments, offline bill IDs, print/WhatsApp
-- [ ] Stock management — purchase entries, auto-decrement on sale, low-stock alerts, dead-stock report, ledger-only edits
-- [ ] Prepared food models (recipe, wastage, expiry, oil log) — data layer now, UI phase 2
-- [ ] Cash book — opening, in, out, expected/actual closing, mismatch flagged never auto-corrected
-- [ ] Reports — daily/weekly/monthly sales & profit, top sellers, margin; Excel (openpyxl) & PDF (ReportLab) export
-- [ ] Audit log — every CUD operation with user, UTC timestamp, old/new value; soft-delete only
-- [ ] Offline-first sync engine — IndexedDB/Dexie.js outbox, exponential backoff, idempotent push/pull with monotonic cursor
-- [ ] Subscriptions — Razorpay webhooks + Google Play Billing, 14-day trial, plan limits in DB, grace period, read-only after expiry
-- [ ] PWA — service worker, offline shell, manifest, installable
-- [ ] Light / Dark / System theme with strict grayscale design system (WCAG AA)
-- [ ] Signed Android AAB via Capacitor
-- [ ] Deployment — Render/Railway PaaS + VPS fallback (gunicorn + Nginx + systemd)
-- [ ] Encrypted daily pg_dump backups to S3-compatible storage, 30-day retention, restore drill documented
-- [ ] /healthz endpoint, Sentry error tracking, UptimeRobot monitoring
+### Milestone 2: Retail Operations & Inventory Integrity (v1.1) — 🚀 ACTIVE
 
-### Out of Scope
+**Scope:**
+1. **Products (new & expanded)**: Dual-language naming (English & Hindi), standard Indian retail categories, brand, variant/flavor, pack size, units (`pc`, `pack`, `kg`, `ltr`), selling/cost/MRP, unique barcode per shop, GST/HSN, parent-child variant architecture with independent prices and stock, quick-item grid with owner reordering, bulk Excel/CSV import with pre-commit validation preview, immutable price change history, soft-deactivation only.
+2. **Phone Numbers & E.164**: Global E.164 (+91XXXXXXXXXX) auto-formatting, strict 10-digit validation [6-9], unique customer phone per shop with automatic open-existing on duplicate, sub-2s search across name/phone/last-4-digits, role-based masking (cashiers see `******1234`, owners see full number), log PII masking, wa.me links, hardened OTP (5-min expiry, 3 attempts max, 15-min lock).
+3. **Essential POS & Operations**:
+   - Bill park / hold and resume later
+   - Per-line % or flat discounts with cashier maximum limit and audit logging
+   - Credit notes & return processing with stock restoration and customer balance / cash refund without editing historical bills
+   - Same-day bill cancel with owner PIN and mandatory reason
+   - Historical bill reprint & WhatsApp resend with reprint audit logging
+   - Udhaar credit limits with owner override logging
+   - FIFO partial payment allocation against oldest unpaid bills
+   - Stock adjustments with reason and cashier approval workflow
+   - Physical stock count variance approval screen
+   - Cashier shift handover dual cash count with discrepancy flagging
+   - Expense tracking feeding P&L reports
+   - Offline two-device stock conflict resolution flag (never dropping bills)
+   - Comprehensive, immutable audit trail covering discounts, price updates, returns, cancellations, stock adjustments, and logins.
+4. **Mandatory Tests**: Full automated coverage for phone validation/search, price history immutability, returns/cancels, concurrent offline sales of last unit, and hold/resume idempotency.
 
-- Redis or Celery — explicitly replaced by django-q2 with Postgres ORM broker
-- WeasyPrint — heavy system deps; replaced by ReportLab for PDF
-- Docker — not in scope per spec; deploy via gunicorn/systemd or PaaS
-- Real-time features (WebSocket push) — offline-first polling sync is sufficient for MVP
-- Age-restricted product compliance features — will stop and ask before adding any such category
-- Hard deletes from API or UI — soft-delete everywhere
-- Float money storage — all amounts in integer paise (BigIntegerField)
+---
 
-## Context
+## Active Requirements (Milestone 2)
 
-- Target users run low-end Android phones (under 2 GB RAM); page load target < 3s on 3G
-- Indian locale: ₹ with lakh comma formatting, DD/MM/YYYY dates, IST display, UTC storage
-- Monorepo layout: `/backend` (Django), `/frontend` (React PWA → builds to `/backend/static_pwa`), `/android` (Capacitor), `/deploy`
-- Phone numbers validated as 10 digits on client and server; no PII (full phone numbers) in Sentry logs
-- Hindi and English UI: Django i18n for API messages, i18next on frontend
-- Bill IDs are unique per shop even offline: `{shop_prefix}-{device_id}-{local_sequence}`, reconciled on sync
-- All UUIDs v4 for business records; never auto-increment IDs in the API surface
-- Double-sale prevention: stock decrement + bill creation in one `atomic` transaction with `select_for_update`
-- Conflict policy: ledger/bill/stock entries are append-only; non-financial fields use last-write-wins by server timestamp; losing version kept in audit log
+### 1. Products
+- [ ] PROD-01: Product model expanded with name_en, name_hi, category, brand, variant/flavor, pack_size, unit (`pc`, `pack`, `kg`, `ltr`), selling_price_paise, cost_price_paise, mrp_paise, barcode, gst_category, hsn_code, is_active.
+- [ ] PROD-02: Parent-child variant hierarchy where child variants have their own price, cost, barcode, and stock.
+- [ ] PROD-03: Quick-item flag with owner-configurable POS grid display ordering.
+- [ ] PROD-04: Bulk Excel/CSV product import with row-by-row error preview table; atomic commit only after owner confirmation.
+- [ ] PROD-05: ProductPriceHistory logging date, old_price, new_price, user; past bills retain original historical price.
+- [ ] PROD-06: Strict soft-deactivation for products that have ever been sold; hard delete permanently prohibited.
+
+### 2. Phone Numbers & Identity
+- [ ] PHON-01: E.164 format (+91XXXXXXXXXX) stored for all phones; auto-prepends +91 from 10-digit input.
+- [ ] PHON-02: Server & client validation: exactly 10 digits starting with 6, 7, 8, or 9.
+- [ ] PHON-03: Shop-scoped unique customer phone; entering existing phone opens existing customer record.
+- [ ] PHON-04: Customer search by full phone, last 4 digits, or name with < 2.0s response.
+- [ ] PHON-05: Role-based phone masking (cashiers see `******1234`, owners see full number); PII phone masking in all logs.
+- [ ] PHON-06: Automated wa.me reminder and bill links constructed from stored E.164 phone.
+- [ ] PHON-07: Hardened OTP policy: 5-minute expiry, max 3 invalid attempts, followed by 15-minute lock.
+
+### 3. POS Billing Lifecycle & Pricing
+- [ ] POS-01: Park / Hold unfinished bills with custom identifier; retrieve and resume without losing cart state.
+- [ ] POS-02: Line-item discounts (% or flat ₹ amount); enforce cashier maximum discount cap; audit-log all discounts.
+- [ ] POS-03: Same-day bill cancellation requiring owner PIN and reason; immutable cancellation audit log.
+- [ ] POS-04: Bill reprint and WhatsApp resend from bill history; log each reprint in audit log.
+
+### 4. Returns, Credit Notes & Udhaar Allocation
+- [ ] RETN-01: Return flow generating credit note and restoring inventory stock; refund via cash or customer ledger without altering original bill.
+- [ ] UDHR-01: Enforce customer credit limit on Udhaar billing; require owner override PIN for exceptions; audit-log override.
+- [ ] UDHR-02: Partial payments allocated FIFO to oldest unpaid bills with allocation breakdown displayed in customer ledger.
+
+### 5. Stock Audit, Shift Handover & Offline Conflicts
+- [ ] STCK-06: Stock adjustments require mandatory reason; cashier adjustments queued for owner approval.
+- [ ] STCK-07: Physical stock take / count screen displaying counted vs expected variance with owner approval commit.
+- [ ] SHFT-01: Cashier shift handover workflow (closing cashier count + opening cashier count) with discrepancy flagging (never auto-corrected).
+- [ ] SYNC-11: Two-device offline sale of last stock unit flags second device's transaction as "stock conflict" for owner resolution; bill is never dropped.
+
+### 6. Expenses & Comprehensive Audit Log
+- [ ] EXPN-01: Shop expense tracking (category, amount_paise, date, payment_mode) feeding net profit reports.
+- [ ] AUDT-05: Comprehensive audit trail spanning discounts, price changes, returns, cancellations, stock adjustments, and staff logins; strictly immutable (no edit/delete).
+
+---
+
+## Out of Scope (Milestone 2)
+
+- Prepared food recipes and fryer log UI (data models remain in backend, UI deferred to Phase 3)
+- Multi-shop switcher, loyalty points, formal GST B2B tax invoice format (Phase 3)
+- Thermal Bluetooth ESC/POS printing (PDF and WhatsApp only)
+- Regulated / age-restricted product compliance features (ask before adding)
+- Redis / Celery (remains django-q2 with Postgres ORM broker)
+- Dropping any database columns or hard deletes (append/soft-delete only)
+
+---
 
 ## Constraints
 
-- **Tech stack**: Python 3.12, Django 5, DRF, PostgreSQL 16, gunicorn, whitenoise, django-environ — no Redis, no Docker, no Celery
-- **Background jobs**: django-q2 with Postgres ORM broker only; nightly backups from scheduled task, not web process
-- **Cache**: Django database cache (`createcachetable`); django-ratelimit uses this cache
-- **Auth**: Phone OTP → JWT for API clients; session auth for Django admin
-- **Frontend**: React 18 + TypeScript + Vite + Tailwind CSS; PWA with Dexie.js offline store; built to static and served by whitenoise
-- **Android**: Capacitor wrapper, signed AAB for Google Play
-- **Payments**: Razorpay Subscriptions (web), Google Play Billing (Android) verified via Google Play Developer API
-- **Reports**: openpyxl (Excel), ReportLab (PDF)
-- **Hosting**: Render or Railway (primary); single Ubuntu VPS gunicorn + Nginx + systemd (fallback); same codebase, same env vars
-- **Monitoring**: Sentry free tier; `/healthz` endpoint; UptimeRobot
-- **Tests**: pytest + pytest-django + factory_boy (backend); Vitest (frontend); 80% coverage target on sync, billing, ledger
-- **Memory budget**: app must run within 512 MB at 2 gunicorn workers
-- **Security**: HTTPS only, rate limiting on OTP/login, role checks on every route, CORS locked to known origins, encrypted backups, no secrets in client bundle
-
-## Key Decisions
-
-| Decision | Rationale | Outcome |
-|----------|-----------|---------|
-| All money stored as integer paise (BigIntegerField) | Eliminates float rounding errors in financial records | — Pending |
-| django-q2 with Postgres ORM broker instead of Redis/Celery | Removes Redis operational dependency; Postgres already required | — Pending |
-| Offline-first with IndexedDB (Dexie.js) outbox + idempotent sync | Zero data loss on network drop; retries on reconnect | — Pending |
-| Soft-delete everywhere (deleted_at) | Audit compliance; no accidental permanent data loss | — Pending |
-| UUIDv4 for all business records in API | Enables client-side ID generation for offline bills | — Pending |
-| Monotonic sequence cursor for sync pull (not timestamp) | Avoids clock-skew conflicts and missed changes | — Pending |
-| Subscription plan limits live in DB (Plan model) | Allows admin to change limits without code deploy | — Pending |
-| Razorpay webhook payload saved to DB first, then processed by django-q2 | Idempotent; survives process restart mid-processing | — Pending |
-| WhatsApp reminder via wa.me link (not API) | No WhatsApp Business API cost or approval required for MVP | — Pending |
-| ReportLab for PDF instead of WeasyPrint | Avoids heavy system dependencies that cause deploy failures | — Pending |
-| Build frontend to static_pwa, served by Django whitenoise | Single deployable unit; no separate static hosting needed | — Pending |
-| Bill ID: shop_prefix + device_id + local_sequence | Unique across shops and devices without server round-trip | — Pending |
-| Capacitor for Android AAB | Reuses PWA codebase; no native Android development required | — Pending |
-
-## Evolution
-
-This document evolves at phase transitions and milestone boundaries.
-
-**After each phase transition** (via `/gsd-transition`):
-1. Requirements invalidated? → Move to Out of Scope with reason
-2. Requirements validated? → Move to Validated with phase reference
-3. New requirements emerged? → Add to Active
-4. Decisions to log? → Add to Key Decisions
-5. "What This Is" still accurate? → Update if drifted
-
-**After each milestone** (via `/gsd-complete-milestone`):
-1. Full review of all sections
-2. Core Value check — still the right priority?
-3. Audit Out of Scope — reasons still valid?
-4. Update Context with current state
-
----
-*Last updated: 2026-11-04 after initialization*
+- **Architecture**: Keep existing Django 5 + DRF backend, React 18 + TS PWA with Dexie.js offline store, PostgreSQL 16.
+- **Sync & UI**: Preserve existing sync engine, design tokens, light/dark themes, and mobile-first touch layout.
+- **Data Integrity**: Never drop a column; write migrations for every model change.
+- **Delivery**: Execute strictly in the order listed.

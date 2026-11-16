@@ -1,196 +1,160 @@
 # Roadmap: SmokerKhata
 
-**Project:** SmokerKhata — Multi-tenant shop management for Indian retail
-**Mode:** mvp (Vertical MVP slices)
-**Granularity:** Standard (5-8 phases, 3-5 plans each)
-**Total Phases:** 8
-**Requirements Covered:** 83/83 ✓
+**Project:** SmokerKhata — Multi-tenant shop management for Indian retail  
+**Architecture:** Django 5 + DRF, React 18 + TS PWA (Dexie.js), PostgreSQL 16, django-q2 ORM broker  
+**Core Value:** Zero data loss and uptime above all features — every rupee transacted must be recorded and recoverable.
 
 ---
 
-## Phase Overview
+## Milestone 1: MVP Core (Phases 1–8) — ✅ COMPLETED
 
-| # | Phase | Goal | Requirements | Success Criteria |
-|---|-------|------|--------------|-----------------|
-| 1 | Foundation & Auth | Secure multi-tenant skeleton with phone OTP auth, healthz, backups, and infra | AUTH-01–08, INFR-01–08, BACK-01–05 | 5 |
-| 2 | Item Master & Stock | Shop owner can manage inventory, with stock ledger and low-stock alerts | ITEM-01–04, STCK-01–05 | 4 |
-| 3 | Customer & Supplier Ledgers | Append-only udhaar and supplier ledgers with WhatsApp links and aging report | CUST-01–07, SUPP-01–04 | 4 |
-| 4 | POS Billing & Cash Book | Full counter-screen billing with payment modes and daily cash reconciliation | BILL-01–09, CASH-01–05 | 5 |
-| 5 | Offline Sync Engine | Idempotent push/pull with IndexedDB outbox, conflict resolution, and sync tests | SYNC-01–10 | 5 |
-| 6 | Reports & Audit Log | Exportable sales/profit reports (Excel + PDF) and immutable audit trail | REPT-01–06, AUDT-01–04 | 4 |
-| 7 | Subscriptions & Admin | Razorpay + Play Billing subscriptions, plan limits, grace period, Django admin | SUBS-01–10, ADMN-01–03 | 4 |
-| 8 | PWA, Android & Go-Live | Complete PWA frontend (10 screens, light/dark, i18n), Capacitor AAB, go-live checklist | PWA-01–10, ANDR-01–03 | 5 |
+| # | Phase | Goal | Requirements | Status |
+|---|-------|------|--------------|--------|
+| 1 | Foundation & Auth | Multi-tenant skeleton with phone OTP auth, healthz, backups | AUTH-01–08, INFR-01–08, BACK-01–05 | ✅ Complete |
+| 2 | Item Master & Stock | Item catalogue with variants, stock ledger & low-stock alerts | ITEM-01–04, STCK-01–05 | ✅ Complete |
+| 3 | Customer & Supplier Ledgers | Append-only udhaar and supplier ledgers with WhatsApp links | CUST-01–07, SUPP-01–04 | ✅ Complete |
+| 4 | POS Billing & Cash Book | Counter billing with payment modes & cash reconciliation | BILL-01–09, CASH-01–05 | ✅ Complete |
+| 5 | Offline Sync Engine | Idempotent push/pull with IndexedDB outbox & monotonic cursor | SYNC-01–10 | ✅ Complete |
+| 6 | Reports & Audit Log | Sales/profit reports (Excel + PDF) and immutable audit trail | REPT-01–06, AUDT-01–04 | ✅ Complete |
+| 7 | Subscriptions & Admin | Razorpay + Play Billing, plan limits, grace period, admin | SUBS-01–10, ADMN-01–03 | ✅ Complete |
+| 8 | PWA, Android & Go-Live | 10 PWA screens, light/dark theme, i18n, Capacitor AAB | PWA-01–10, ANDR-01–03 | ✅ Complete |
 
 ---
 
-## Phase Details
+## Milestone 2: Retail Operations & Inventory Integrity (Phases 9–14) — 🚀 ACTIVE
 
-### Phase 1: Foundation & Auth
-**Goal:** Stand up a secure, multi-tenant Django project skeleton with phone OTP auth, roles, /healthz, gunicorn config, Sentry, encrypted backups, and both PaaS and VPS deployment paths working end-to-end.
-**Mode:** mvp
-**Requirements:** AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, AUTH-07, AUTH-08, INFR-01, INFR-02, INFR-03, INFR-04, INFR-05, INFR-06, INFR-07, INFR-08, BACK-01, BACK-02, BACK-03, BACK-04, BACK-05
+| # | Phase | Goal | Requirements | Status |
+|---|-------|------|--------------|--------|
+| 9 | Product Master & Bulk Import | Expanded dual-language products, variants, quick-item grid, bulk Excel/CSV import, price history & soft-deactivation | PROD-01–06 | ⏳ Ready |
+| 10 | Phone Number System & E.164 Identity | Universal E.164 phone numbers (+91), 10-digit validation [6-9], duplicate auto-open, sub-2s search, role masking & hardened OTP | PHON-01–07 | ⏳ Queued |
+| 11 | POS Operations & Bill Lifecycle | Bill park/hold & resume, per-line discounts with cashier caps, same-day bill cancel with PIN, bill reprint & resend audit | POS-01–04 | ⏳ Queued |
+| 12 | Credit Notes, Returns & Udhaar Allocation | Returns creating credit notes with stock restoration, udhaar credit limit enforcement with owner override, FIFO partial payment allocation | RETN-01, UDHR-01–02 | ⏳ Queued |
+| 13 | Stock Audit, Shift Handover & Offline Conflicts | Stock adjustments with reason & cashier approval, physical stock count variance screen, shift handover dual-cash count, 2-device offline stock conflicts | STCK-06–07, SHFT-01, SYNC-11 | ⏳ Queued |
+| 14 | Expenses, Audit Trail & Verification | Shop expense tracking feeding P&L reports, comprehensive immutable audit trail (discounts/prices/returns/cancels/stock/logins), end-to-end test suite | EXPN-01, AUDT-05, TEST-01 | ⏳ Queued |
+
+---
+
+## Milestone 2 Phase Details
+
+### Phase 9: Product Master & Bulk Import
+**Goal:** Expand product data model to include dual-language naming (English/Hindi), retail categories, brands, variants/flavors, pack sizes, units (`pc`, `pack`, `kg`, `ltr`), pricing (cost/selling/MRP), GST/HSN, parent-child variant architecture with independent prices and stock, quick-item grid reordering, bulk Excel/CSV import with pre-commit preview, immutable price history logging, and soft-deactivation.  
+**Order:** 1st in delivery  
+**Requirements:** PROD-01, PROD-02, PROD-03, PROD-04, PROD-05, PROD-06  
 **Success Criteria:**
-1. Owner can sign up with phone + OTP, receive a JWT, create a shop, and invite a cashier — all in a single API flow
-2. `GET /healthz` returns 200 with DB connected and 503 with DB down, confirmed by integration test
-3. `render.yaml` deploys the app to Render with migrations as a release step; gunicorn starts with 2 workers, logs to stdout
-4. `deploy/backup.sh` runs `pg_dump`, encrypts with env key, uploads to B2; `deploy/restore.sh` restores to a staging DB
-5. Sentry captures an intentional test exception with `shop_id` and `user_id` tags; no phone number appears in the payload
+1. Product model extended with `name_en`, `name_hi`, category enum (Cigarette, Cold Drink, Chips, Biscuit, Maggi and Snacks, Prepared Food, Chai, Others), brand, variant/flavor, pack size, unit (`pc`, `pack`, `kg`, `ltr`), selling price, cost price, MRP, unique barcode per shop, GST/HSN, and active flag; zero columns dropped; migrations applied cleanly.
+2. Parent product with child variants allows each variant to track its own distinct price, cost, barcode, and stock level.
+3. Quick-item flag exposes products on POS grid; owner can customize display order via API and UI.
+4. Excel/CSV bulk import parses rows, validates required fields, and provides a row-by-row error preview table without committing anything to DB until owner explicitly confirms.
+5. Every price change logs timestamp, old price, new price, and modifying user in `ProductPriceHistory`; past bills retain their original historical sold price.
+6. Once a product has been sold in any historical bill, attempting to delete it from API or UI performs soft-deactivation only.
 
 **Plans:**
-- **1.1** Django project scaffold: monorepo layout, settings (dev/prod), django-environ, CONN_MAX_AGE, SECURE_* headers, whitenoise, database cache (createcachetable), django-q2 worker, Sentry integration
-- **1.2** Accounts and auth: Shop, Owner, StaffMember models; phone OTP flow (console backend for dev, pluggable SMS interface for prod); JWT issuance; DRF permission classes (IsShopOwner, IsManager, IsCashier); rate limiting on OTP endpoint
-- **1.3** Infrastructure: /healthz endpoint, gunicorn.conf.py, render.yaml + Procfile, systemd unit, nginx.conf, .env.example, GEMINI.md project instruction file
-- **1.4** Backups: backup.sh (pg_dump + gpg encrypt + B2 upload), restore.sh (download + decrypt + psql restore), monthly restore drill checklist, django-q2 nightly scheduled task
+- **9.1** Product model expansion & migrations: Update `inventory.models.Item` with all new fields, create `ProductPriceHistory` model, and write safe non-destructive migration.
+- **9.2** Parent-child variant enhancements: Ensure `ItemVariant` supports independent selling price, cost price, barcode, and stock ledger tracking.
+- **9.3** Bulk import engine: Implement Excel (.xlsx) and CSV parser with pre-flight validation preview endpoint and atomic batch commit endpoint.
+- **9.4** POS quick-item grid & UI updates: Update frontend Item Master and POS Quick Add screens with Hindi/English display, reorderable grid, and soft-deactivation guards.
 
 ---
 
-### Phase 2: Item Master & Stock
-**Goal:** Shop owner can fully manage the item catalogue with variants, and all stock movements are recorded as ledger entries with low-stock and dead-stock visibility.
-**Mode:** mvp
-**Requirements:** ITEM-01, ITEM-02, ITEM-03, ITEM-04, STCK-01, STCK-02, STCK-03, STCK-04, STCK-05
+### Phase 10: Phone Number System & E.164 Identity
+**Goal:** Standardize all telephone numbers to E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login with 10-digit validation [6-9], duplicate auto-open flow, sub-2s search across name/phone/last-4-digits, role-based masking (cashiers see `******1234`), PII masking in logs, wa.me links, and hardened OTP policy (5-min expiry, max 3 attempts, 15-min lock).  
+**Order:** 2nd in delivery  
+**Requirements:** PHON-01, PHON-02, PHON-03, PHON-04, PHON-05, PHON-06, PHON-07  
 **Success Criteria:**
-1. Owner creates a "Maggi" item with two variants (masala, chicken), different selling prices, barcode, and GST category — both appear on the item list with their categories
-2. Marking an item inactive hides it from new bills but it still appears in historical bill line items
-3. A purchase entry increases stock; selling an item (simulated) decrements stock in the same atomic transaction; direct stock column edits are not possible via API
-4. Items below the low-stock threshold appear in a low-stock list with icon + label; a dead-stock query returns items with no sales in 30 days
+1. Phone numbers across User, Customer, and Supplier models stored in E.164 format (`+91XXXXXXXXXX`); UI accepts 10 digits and auto-prepends `+91`.
+2. Client and server reject phone numbers that are not exactly 10 digits or start with digits 0–5.
+3. Attempting to create a customer with an existing phone number in the same shop does not create a duplicate; it returns/opens the existing customer.
+4. Customer search query by full phone, last 4 digits, or name returns indexed results in under 2 seconds.
+5. Serializers mask phone numbers as `******XXXX` for cashier users; only shop owner sees the full phone number; all logging utilities mask phone numbers.
+6. All WhatsApp reminder and bill sharing buttons format `wa.me` URLs with the customer's E.164 number.
+7. OTP verification locks for 15 minutes after 3 consecutive failed attempts; OTP code expires after 5 minutes.
 
 **Plans:**
-- **2.1** Item models: Category, Item, ItemVariant; UUIDv4 PKs; barcode field; GST category enum; active flag (soft-delete); DRF serializers and viewsets with shop-scoped filtering
-- **2.2** Stock models: StockLedger (append-only entries), StockLevel (materialized current level); purchase entry endpoint; `select_for_update` on StockLevel for atomic decrement; low-stock threshold per item
-- **2.3** Stock reports: dead-stock query (no sales in N days); low-stock alert list endpoint; item list with active/inactive filter and category filter
+- **10.1** E.164 phone normalization & validator: Create reusable phone validator/normalizer utility; write migration to normalize existing phone data.
+- **10.2** Customer unique phone per shop & duplicate resolution: Enforce `unique_together = ('shop', 'phone')` on `Customer`; update API create flow to open existing customer on duplicate.
+- **10.3** Fast search by name, full phone, and last-4-digits: Add database indexes and optimized search viewset with < 2s response target.
+- **10.4** Role-based phone masking & log sanitization: Implement DRF serializer field masking for cashiers (`******1234`) vs owners; mask phone numbers in loggers and Sentry.
+- **10.5** Hardened OTP lifecycle: Update OTP model and authentication endpoints with 5-minute expiry, 3-attempt counter, and 15-minute lockout timer.
 
 ---
 
-### Phase 3: Customer & Supplier Ledgers
-**Goal:** Staff can record udhaar credits and payments for customers, and purchase bills and payments for suppliers, with running balances, WhatsApp links, and aging visibility.
-**Mode:** mvp
-**Requirements:** CUST-01, CUST-02, CUST-03, CUST-04, CUST-05, CUST-06, CUST-07, SUPP-01, SUPP-02, SUPP-03, SUPP-04
+### Phase 11: POS Operations & Bill Lifecycle
+**Goal:** Implement essential POS billing workflow enhancements: bill parking/holding with custom identifier and resumption, per-line item discounts (% or flat ₹) capped at owner-configured cashier limits with audit logging, same-day bill cancellation requiring owner PIN and reason, and bill reprint/resend with audit logging.  
+**Order:** 3rd in delivery  
+**Requirements:** POS-01, POS-02, POS-03, POS-04  
 **Success Criteria:**
-1. Adding a credit entry and then a partial payment shows the correct running balance in the customer ledger with IST timestamps in DD/MM/YYYY hh:mm format
-2. Customer list sorted by highest outstanding balance; customer with ₹500 due appears above customer with ₹100 due
-3. WhatsApp link opens wa.me URL pre-filled with the customer name and outstanding amount in ₹ with lakh formatting
-4. Aging report returns the number of days since the oldest unpaid entry for each customer
+1. Cashier can park/hold an unfinished bill with a table/customer name; hold bill state persists in local Dexie and server; cashier can resume bill anytime without cart loss.
+2. Bill items accept line discounts in % or flat ₹ amount; cashier discounts exceeding the owner-set cap are blocked unless approved; every discount is recorded in `AuditLogEntry`.
+3. Cashier can cancel a bill only on the same calendar day by providing the owner's security PIN and a mandatory cancellation reason note; stock and cash drawer are reversed and cancellation is audit-logged.
+4. Historical bills can be reprinted or resent via WhatsApp; every reprint action appends a reprint audit entry.
 
 **Plans:**
-- **3.1** Customer models: Customer (UUID PK, shop FK, name, phone); CustomerLedgerEntry (append-only: type credit/payment, amount in paise, note, UTC timestamp); running balance computed field; DRF viewsets
-- **3.2** Customer features: customer list sorted by outstanding balance; WhatsApp reminder link generation; aging report endpoint (days since oldest unpaid entry)
-- **3.3** Supplier models: Supplier (UUID PK, shop FK, name, phone, address); SupplierPurchaseBill; SupplierPayment; balance due computed; DRF viewsets with shop-scoped permissions
+- **11.1** Hold bill model & API: Create `HeldBill` model (and Dexie table) for parked carts; endpoints to park, list, resume, and discard held bills.
+- **11.2** Line-item discounts & cashier caps: Add line discount fields to `BillItem`; add `max_cashier_discount_percent` to `Shop`; enforce limit in serializer; log discount in audit trail.
+- **11.3** Bill cancellation with owner PIN: Add cancel bill endpoint restricted to same-day bills; verify owner PIN; reverse stock movements and cash drawer; audit-log cancellation.
+- **11.4** Reprint & WhatsApp resend with audit log: Add reprint endpoint logging reprint count and user; frontend reprint button and WhatsApp resend triggers.
 
 ---
 
-### Phase 4: POS Billing & Cash Book
-**Goal:** Cashier can complete a full sale — search/quick-add items, choose payment mode, receive a bill number — with stock decremented atomically; and owner can close the day's cash book flagging any mismatch.
-**Mode:** mvp
-**Requirements:** BILL-01, BILL-02, BILL-03, BILL-04, BILL-05, BILL-06, BILL-07, BILL-08, BILL-09, CASH-01, CASH-02, CASH-03, CASH-04, CASH-05
+### Phase 12: Credit Notes, Returns & Udhaar Allocation
+**Goal:** Build complete customer return handling via credit notes and stock restoration without editing historical bills, enforce customer credit limits on Udhaar billing with owner override logging, and implement FIFO partial payment allocation against the oldest unpaid bills on customer ledgers.  
+**Order:** 4th in delivery  
+**Requirements:** RETN-01, UDHR-01, UDHR-02  
 **Success Criteria:**
-1. A bill is created with two items from different categories, payment mode "Split" (cash + UPI), and the stock levels of both items decrement by the correct quantities in one transaction; a concurrent second sale of the same item does not produce a negative stock level
-2. Bill number follows the `{shop_prefix}-{device_id}-{local_sequence}` format and is unique even when two offline devices reconcile
-3. An offline bill created in IndexedDB syncs to the server when connectivity returns; the idempotency key prevents a duplicate bill if the push is retried
-4. Cash book closing: opening ₹1000 + cash sales ₹500 − cash-out ₹200 = expected ₹1300; entering ₹1250 as actual flags a ₹50 mismatch; entering ₹1300 shows "Balanced"
-5. Bill can be shared as a WhatsApp link with itemized details and total
+1. Return transaction creates an immutable `CreditNote` linked to original bill items, restores physical stock via `StockLedgerEntry` (reason `RETURN`), and adjusts customer ledger balance or records cash refund; original `Bill` remains unedited.
+2. Udhaar bill cannot be finalized if the new balance exceeds the customer's `credit_limit_paise`, unless an owner override PIN is supplied; override reason and user are recorded in audit log.
+3. Partial payment received from a customer allocates funds FIFO to the oldest unpaid bill first, displaying the exact bill allocation breakdown on the ledger statement.
 
 **Plans:**
-- **4.1** Bill models: Bill (UUID PK, shop FK, bill_number, payment_mode, status, offline_device_id, offline_sequence); BillLineItem (item variant FK, qty, unit_price_paise); atomic bill creation + stock decrement endpoint with select_for_update; idempotency key on Bill
-- **4.2** Cash book models: CashBookEntry (type: opening/cash_in/cash_out/closing_actual); DayClose model; expected closing calculation; mismatch flagging (never auto-correct); DRF viewsets
-- **4.3** Bill utilities: bill number generation (shop_prefix + device_id + sequence); WhatsApp bill share link; bill print endpoint (returns formatted text/HTML for browser print); offline bill reconciliation notes
+- **12.1** Credit notes & return processing: Create `CreditNote` and `CreditNoteItem` models; API to process item returns; stock restoration and refund routing.
+- **12.2** Udhaar credit limit enforcement: Implement balance check validator during billing; add owner PIN override endpoint and audit logging.
+- **12.3** FIFO partial payment allocation: Implement payment allocation algorithm allocating payment amounts to oldest unpaid bills; ledger breakdown serialization.
 
 ---
 
-### Phase 5: Offline Sync Engine
-**Goal:** The sync engine provides bulletproof offline-first guarantees: writes never lost, idempotent push, monotonic cursor pull, correct conflict resolution, and comprehensive test coverage.
-**Mode:** mvp
-**Requirements:** SYNC-01, SYNC-02, SYNC-03, SYNC-04, SYNC-05, SYNC-06, SYNC-07, SYNC-08, SYNC-09, SYNC-10
+### Phase 13: Stock Audit, Shift Handover & Offline Conflicts
+**Goal:** Implement stock adjustments with mandatory reasons and cashier approval workflow, physical stock count variance reconciliation screen with owner approval, cashier shift handover double-cash count protocol, and two-device offline stock conflict flagging without dropping bills.  
+**Order:** 5th in delivery  
+**Requirements:** STCK-06, STCK-07, SHFT-01, SYNC-11  
 **Success Criteria:**
-1. Pushing the same batch twice (same idempotency keys) produces exactly one record each — verified by test
-2. `GET /api/sync/pull?cursor=0` returns all changes; a second call with the returned cursor returns only newer changes — no duplicates
-3. Offline bill created on device A and offline bill on device B with the same local sequence but different device IDs reconcile without conflict
-4. A server restart mid-batch does not lose the partial batch; the client retries and the server deduplicates by idempotency key
-5. All 10 SYNC requirements have passing pytest tests; sync test suite runs in under 30 seconds
+1. Stock adjustments for damage, theft, or count error require mandatory reason notes; cashier-initiated adjustments enter a `PENDING_APPROVAL` queue until approved by owner.
+2. Physical stock take screen allows entering actual counted units, computes variance vs expected stock, and commits adjustment only after owner approval.
+3. Shift handover records closing cashier cash count and incoming cashier cash count; any discrepancy is highlighted and recorded, never auto-corrected.
+4. When two offline devices sell the last unit of stock and sync concurrently, the server accepts the first sale and flags the second as `STOCK_CONFLICT` for owner resolution; the bill is never dropped.
 
 **Plans:**
-- **5.1** Sync models: SyncOperation (idempotency_key, model_name, record_uuid, operation type, payload, processed_at); SyncCursor (monotonic integer sequence, per-shop); server-side idempotency enforcement
-- **5.2** Sync API: `POST /api/sync/push` — batch receive, transaction wrap, idempotency check, apply operations in order, return confirmed keys; `GET /api/sync/pull?cursor=N` — return paginated changes since cursor, return new cursor
-- **5.3** Conflict resolution: append-only policy for ledger/bill/stock (no overwrite); last-write-wins for non-financial fields by server timestamp; losing version written to audit log
-- **5.4** Sync tests: pytest suite covering replay (idempotency), offline-to-online (re-push on reconnect), conflicting edits (two devices edit same item name), server restart mid-batch (simulate crash and retry)
+- **13.1** Stock adjustment approval workflow: Add `StockAdjustmentRequest` model with statuses (`PENDING`, `APPROVED`, `REJECTED`); approval endpoint for shop owner.
+- **13.2** Physical stock count audit screen: Backend variance calculation endpoint and frontend stock count reconciliation UI.
+- **13.3** Shift handover workflow: Create `ShiftHandover` model linking closing cashier count and opening cashier count with discrepancy metrics.
+- **13.4** Offline stock conflict resolution: Enhance sync engine to detect concurrent stock exhaustion on offline bills and flag `STOCK_CONFLICT` without failing or dropping the bill.
 
 ---
 
-### Phase 6: Reports & Audit Log
-**Goal:** Owner can generate daily/weekly/monthly sales and profit reports with Excel and PDF export, and every data change is captured in an immutable audit log.
-**Mode:** mvp
-**Requirements:** REPT-01, REPT-02, REPT-03, REPT-04, REPT-05, REPT-06, AUDT-01, AUDT-02, AUDT-03, AUDT-04
+### Phase 14: Expenses, Comprehensive Audit Trail & Verification
+**Goal:** Track shop operational expenses feeding net profit reports, provide complete immutable audit trail coverage across discounts, price updates, returns, cancellations, stock adjustments, and staff logins, and build the mandatory automated test suite verifying all new behaviors.  
+**Order:** 6th in delivery  
+**Requirements:** EXPN-01, AUDT-05, TEST-01  
 **Success Criteria:**
-1. Daily report for a shop shows correct total sales, total cost, and gross profit (all in paise, displayed in ₹ with lakh formatting)
-2. Excel export of a 90-day report is generated by a django-q2 background job; the UI shows "Generating…" and then "Download ready" when done
-3. PDF export of the same report uses ReportLab only (no WeasyPrint dependency)
-4. After editing an item's selling price, the audit log shows the old price, new price, user, and UTC timestamp; the entry is immutable
+1. Expenses recorded with category, amount in paise, date, and payment mode; expense totals automatically deduct from gross profit in daily/weekly/monthly P&L reports.
+2. Immutable audit trail covers discounts, price changes, returns, cancellations, stock adjustments, and logins; audit records cannot be edited or deleted.
+3. Automated test suite passes for: duplicate phone handling, phone validation, sub-string/last-4 phone search, price history immutability, returns/cancels stock & ledger balance, two-device offline stock conflict, and hold/resume idempotency.
 
 **Plans:**
-- **6.1** Audit log: AuditLog model (UUID PK, shop FK, user FK, model_name, record_uuid, operation, old_value JSON, new_value JSON, created_at UTC); Django signal hook on all business models; immutability enforced (no update/delete endpoint)
-- **6.2** Reports core: ReportRequest model (shop FK, type, date_range, status, result_file); synchronous computation for small ranges (<7 days); django-q2 task for large ranges; daily/weekly/monthly aggregation queries from BillLineItem
-- **6.3** Export: openpyxl Excel generation (formatted: ₹ with lakh comma, DD/MM/YYYY); ReportLab PDF generation; presigned download URL or inline download endpoint
+- **14.1** Shop expense tracking & P&L integration: Create `Expense` model and API; update `reports` app to include operational expenses in net profit computations.
+- **14.2** Universal audit trail hooks: Ensure all actions (discounts, price updates, returns, cancels, stock adjustments, logins) generate immutable `AuditLogEntry` records.
+- **14.3** Comprehensive automated test suite: Implement tests in `tests/test_milestone2.py` verifying all mandatory criteria specified in change request.
+- **14.4** Final PWA & verification pass: Verify all 6 phases working end-to-end in frontend PWA and backend API.
 
 ---
 
-### Phase 7: Subscriptions & Admin Panel
-**Goal:** Owners can subscribe via Razorpay (web) or Play Billing (Android), plan limits are enforced server-side, and the Django admin gives full subscription and shop management visibility.
-**Mode:** mvp
-**Requirements:** SUBS-01, SUBS-02, SUBS-03, SUBS-04, SUBS-05, SUBS-06, SUBS-07, SUBS-08, SUBS-09, SUBS-10, ADMN-01, ADMN-02, ADMN-03
-**Success Criteria:**
-1. A new account gets a 14-day trial automatically; the trial status is visible in the API and in Django admin
-2. After trial expiry + 5-day grace period, all write endpoints return 403 "read-only" until a subscription is active; read and export endpoints remain accessible for 90 days
-3. Razorpay webhook: a `subscription.charged` event with a valid signature saves the raw payload, enqueues a django-q2 job, and replaying the same webhook event does not create a duplicate subscription period
-4. Django admin shows each shop's MRR, subscription status, and allows an admin to extend a trial with a mandatory reason note that appears in the audit log
+## Requirement Coverage Summary (Milestone 2)
 
-**Plans:**
-- **7.1** Subscription models: Plan (name, price_paise, interval, limits JSON); Subscription (shop FK, plan FK, status, trial_end, current_period_end, grace_end); SubscriptionEvent (raw webhook payload, processed_at); prorated upgrade/downgrade logic
-- **7.2** Razorpay integration: webhook endpoint (signature verification, payload save, django-q2 enqueue); subscription creation flow; plan display with savings vs monthly (Quarterly, Yearly)
-- **7.3** Google Play Billing: purchase token verification via Google Play Developer API; server-side confirmation endpoint called by Android app after purchase; idempotent handler
-- **7.4** Django admin customization: ShopAdmin (subscription status, MRR column, churn flag); trial extension action with mandatory reason note → audit log; FeatureFlag model per plan; plan limits editor
+- **Products (Phase 9):** PROD-01, PROD-02, PROD-03, PROD-04, PROD-05, PROD-06 ✓
+- **Phone Numbers (Phase 10):** PHON-01, PHON-02, PHON-03, PHON-04, PHON-05, PHON-06, PHON-07 ✓
+- **POS Operations (Phase 11):** POS-01, POS-02, POS-03, POS-04 ✓
+- **Returns & Udhaar (Phase 12):** RETN-01, UDHR-01, UDHR-02 ✓
+- **Stock & Shifts (Phase 13):** STCK-06, STCK-07, SHFT-01, SYNC-11 ✓
+- **Expenses & Auditing (Phase 14):** EXPN-01, AUDT-05, TEST-01 ✓
 
----
-
-### Phase 8: PWA Frontend, Android & Go-Live
-**Goal:** Complete the PWA frontend (all 10 screens, light/dark/system theme, Hindi/English i18n, offline-first), publish the signed Android AAB, and execute the full go-live checklist.
-**Mode:** mvp
-**Requirements:** PWA-01, PWA-02, PWA-03, PWA-04, PWA-05, PWA-06, PWA-07, PWA-08, PWA-09, PWA-10, ANDR-01, ANDR-02, ANDR-03
-**Success Criteria:**
-1. App installs as a PWA from the browser and opens with no network (service worker cache); sync status shows "Offline" in the header
-2. All 10 screens render correctly in Light and Dark mode (system theme follows OS preference); theme switches instantly with no reload; all text/background pairs pass WCAG AA contrast check
-3. POS screen loads under 3 seconds on a 3G throttled connection in Chrome DevTools; touch targets are at least 44px; POS buttons are at least 56px
-4. Signed Android AAB builds successfully from Capacitor; Google Play Billing integration works end-to-end in a test track
-5. Go-live checklist complete: staging deploy verified, Sentry receiving errors, UptimeRobot monitoring /healthz, backup run and restore verified, DEBUG=False, HTTPS confirmed
-
-**Plans:**
-- **8.1** Design system and routing: Tailwind CSS tokens (CSS variables on :root and [data-theme="dark"]), theme provider (Light/Dark/System), i18next setup (English + Hindi), React Router, Dexie.js store schema, service worker (Workbox), manifest.json
-- **8.2** Core screens: Login (phone + OTP), Home dashboard (today's sales, cash in hand, udhaar outstanding, low-stock count), Settings (shop profile, employees, theme toggle, subscription status)
-- **8.3** Transaction screens: POS/Billing (search, quick-add grid, bill list, payment buttons, keyboard shortcuts on desktop), Customer ledger (list by highest due, detail with running balance, WhatsApp button), Cash book (opening, in, out, expected, actual, mismatch row)
-- **8.4** Management screens: Item master (table on desktop, cards on mobile, category tabs, active/inactive toggle), Stock (table, low-stock rows with icon + label), Reports (date range, summary numbers, table, Excel/PDF export buttons), Sync status header indicator
-- **8.5** Android and go-live: Capacitor init, Android project config, keystore setup, AAB build, Play Console checklist (privacy policy, data safety form, subscription product IDs); go-live checklist execution (staging, Sentry, UptimeRobot, backup/restore drill, DEBUG=False, HTTPS)
-
----
-
-## Requirement Coverage
-
-**AUTH:** 8 requirements → Phase 1 ✓
-**INFR:** 8 requirements → Phase 1 ✓
-**BACK:** 5 requirements → Phase 1 ✓
-**ITEM:** 4 requirements → Phase 2 ✓
-**STCK:** 5 requirements → Phase 2 ✓
-**CUST:** 7 requirements → Phase 3 ✓
-**SUPP:** 4 requirements → Phase 3 ✓
-**BILL:** 9 requirements → Phase 4 ✓
-**CASH:** 5 requirements → Phase 4 ✓
-**SYNC:** 10 requirements → Phase 5 ✓
-**REPT:** 6 requirements → Phase 6 ✓
-**AUDT:** 4 requirements → Phase 6 ✓
-**SUBS:** 10 requirements → Phase 7 ✓
-**ADMN:** 3 requirements → Phase 7 ✓
-**PWA:** 10 requirements → Phase 8 ✓
-**ANDR:** 3 requirements → Phase 8 ✓
-
-**Total:** 83/83 ✓
-
----
-*Roadmap created: 2026-11-04*
-*Last updated: 2026-11-04 after initialization*
+**Total Milestone 2 Requirements:** 26/26 Mapped  
+**Grand Total (Milestones 1 + 2):** 109 Requirements Mapped across 14 Phases.

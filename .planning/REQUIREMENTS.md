@@ -1,14 +1,12 @@
 # Requirements: SmokerKhata
 
-**Defined:** 2026-11-04
 **Core Value:** Zero data loss and uptime above all features — every rupee transacted must be recorded and recoverable, even on a low-end Android phone with intermittent connectivity.
 
-## v1 Requirements
+---
 
-Requirements for initial release. Each maps to roadmap phases.
+## Milestone 1: MVP Core (v1.0) — ✅ COMPLETED
 
 ### Authentication & Multi-Tenancy
-
 - [x] **AUTH-01**: Owner can sign up with a 10-digit phone number and receive an OTP via SMS
 - [x] **AUTH-02**: Owner can log in with phone + OTP; session and JWT issued on success
 - [x] **AUTH-03**: Owner can create multiple shops under a single account
@@ -19,204 +17,104 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **AUTH-08**: JWT is used for API clients; session auth is used for Django admin only
 
 ### Customer Ledger (Udhaar)
-
 - [x] **CUST-01**: Owner/manager can add a customer with name and optional 10-digit phone number
 - [x] **CUST-02**: Staff can add a credit entry (udhaar given) with amount, note, and IST timestamp
 - [x] **CUST-03**: Staff can add a payment entry (udhaar received) with amount, note, and IST timestamp
 - [x] **CUST-04**: Customer ledger displays entries in append-only order with running balance
 - [x] **CUST-05**: Customer list is sortable by highest outstanding balance
-- [x] **CUST-06**: WhatsApp reminder link (wa.me) is generated from the customer's phone number and outstanding balance
+- [x] **CUST-06**: WhatsApp reminder link (wa.me) is generated from customer's phone number and balance
 - [x] **CUST-07**: Aging report shows days since oldest unpaid entry per customer
 
 ### Supplier Ledger
-
 - [x] **SUPP-01**: Owner/manager can add a supplier with name, phone, and address
 - [x] **SUPP-02**: Staff can record a purchase bill (supplier, items, amounts, date)
 - [x] **SUPP-03**: Staff can record a payment made to a supplier
 - [x] **SUPP-04**: Supplier ledger shows purchase bills, payments, and balance due
 
-### Item Master
-
-- [x] **ITEM-01**: Owner/manager can create an item with category, name, selling price (paise), cost price (paise), optional barcode, GST category, and active flag
-- [x] **ITEM-02**: Owner/manager can create variants of an item (e.g. Maggi masala, Maggi chicken)
+### Item Master & Stock (v1.0)
+- [x] **ITEM-01**: Owner/manager can create an item with category, name, selling price, cost price, barcode, GST, active flag
+- [x] **ITEM-02**: Owner/manager can create variants of an item
 - [x] **ITEM-03**: Owner/manager can mark an item inactive (soft-delete; item still appears in past bills)
-- [x] **ITEM-04**: Item list is filterable by category and shows active/inactive status with label + icon
-
-### POS Billing
-
-- [ ] **BILL-01**: Cashier can search items by name or scan barcode from the POS screen
-- [ ] **BILL-02**: POS shows a quick-add grid of frequently used items
-- [ ] **BILL-03**: Cashier can add items from multiple categories in one bill
-- [ ] **BILL-04**: Cashier can adjust quantity for each line item in the bill
-- [ ] **BILL-05**: Bill supports four payment modes: Cash, UPI, Udhaar, Split (combination of modes)
-- [ ] **BILL-06**: Bill number is unique per shop and never repeats, even when created offline (format: `{shop_prefix}-{device_id}-{local_sequence}`)
-- [ ] **BILL-07**: Completed bill can be printed or shared via WhatsApp
-- [ ] **BILL-08**: Offline bills are created in IndexedDB and synced when connectivity returns
-- [ ] **BILL-09**: Double-sale is prevented: stock decrement and bill creation run in one atomic DB transaction with `select_for_update`
-
-### Stock Management
-
+- [x] **ITEM-04**: Item list is filterable by category and shows active/inactive status
 - [x] **STCK-01**: Purchase entry records stock received (supplier, items, quantities, cost)
-- [x] **STCK-02**: Selling an item via billing auto-decrements its stock level in the same atomic transaction
-- [x] **STCK-03**: Stock changes are ledger entries — never direct column edits
-- [x] **STCK-04**: Low-stock alert is shown for items below a configurable threshold
-- [x] **STCK-05**: Dead-stock report lists items with no sales in N days (configurable, default 30)
+- [x] **STCK-02**: Selling an item auto-decrements stock in the same atomic transaction
+- [x] **STCK-03**: Stock changes are recorded as ledger entries; direct edits to stock column are prohibited
+- [x] **STCK-04**: Low-stock threshold per item triggers visual alert on dashboard and stock screen
+- [x] **STCK-05**: Dead-stock report identifies items with no sales in N days
 
-### Cash Book
+### POS Billing & Cash Book (v1.0)
+- [x] **BILL-01**: Cashier can search items by name or scan barcode from POS
+- [x] **BILL-02**: POS shows a quick-add grid of frequently used items
+- [x] **BILL-03**: Cashier can add items from multiple categories in one bill
+- [x] **BILL-04**: Cashier can adjust quantity for each line item in the bill
+- [x] **BILL-05**: Bill supports four payment modes: Cash, UPI, Udhaar, Split
+- [x] **BILL-06**: Unique bill numbers per shop: `{shop_prefix}-{device_id}-{local_sequence}`
+- [x] **BILL-07**: Completed bill can be printed or shared via WhatsApp
+- [x] **BILL-08**: Offline bills are created in IndexedDB and synced on reconnection
+- [x] **BILL-09**: Double-sale prevented via atomic transaction and `select_for_update`
+- [x] **CASH-01**: Cashier records opening cash float at shift start
+- [x] **CASH-02**: Cash sales from billing automatically credit the day's cash drawer
+- [x] **CASH-03**: Staff can record cash-in and cash-out entries with reason
+- [x] **CASH-04**: Cashier records actual physical cash at day close
+- [x] **CASH-05**: System compares expected vs actual cash and flags discrepancies
 
-- [ ] **CASH-01**: Owner/manager enters opening cash at the start of each day
-- [ ] **CASH-02**: Cash-in and cash-out entries are recorded with note and timestamp
-- [ ] **CASH-03**: System calculates expected closing cash (opening + cash sales + cash-in − cash-out)
-- [ ] **CASH-04**: Owner/manager enters actual closing cash count
-- [ ] **CASH-05**: Any mismatch between expected and actual closing is flagged with the difference — never auto-corrected
-
-### Reports
-
-- [x] **REPT-01**: Daily, weekly, and monthly sales and profit summary report
-- [x] **REPT-02**: Top-selling items report with quantity and revenue
-- [x] **REPT-03**: Margin per item report (selling price minus cost price)
-- [x] **REPT-04**: Reports are exportable as Excel (.xlsx) using openpyxl
-- [x] **REPT-05**: Reports are exportable as PDF using ReportLab
-- [x] **REPT-06**: Large date-range exports are generated by django-q2 background jobs, not synchronously
-
-### Audit Log
-
-- [x] **AUDT-01**: Every create, update, and delete operation records the user, UTC timestamp, old value, and new value
-- [x] **AUDT-02**: All deletes are soft-only (`deleted_at` timestamp); no hard deletes from API or UI
-- [x] **AUDT-03**: Audit log entries are immutable and append-only
-- [x] **AUDT-04**: Conflict resolution (last-write-wins) losing version is preserved in the audit log
-
-### Offline Sync Engine
-
-- [x] **SYNC-01**: Client generates UUIDv4 for every business record; no auto-increment IDs in the API
-- [x] **SYNC-02**: Writes go to IndexedDB (Dexie.js) first, then to a local outbox queue
-- [x] **SYNC-03**: Client pushes outbox to `POST /api/sync/push` with exponential backoff + jitter; retries on reconnect and app start
-- [x] **SYNC-04**: `POST /api/sync/push` accepts a batch of operations, each with an idempotency key; replaying the same key never creates a duplicate; each batch runs in one DB transaction
-- [x] **SYNC-05**: `GET /api/sync/pull?cursor=...` returns changes since a server-issued monotonic sequence cursor (not a timestamp)
-- [x] **SYNC-06**: Client never clears the outbox entry until the server confirms the idempotency key
-- [x] **SYNC-07**: Client shows sync status in the header: "Synced", "N pending", "Offline", "Sync error"
-- [x] **SYNC-08**: Ledger, bill, and stock entries are append-only; they are never overwritten during conflict resolution
-- [x] **SYNC-09**: Non-financial fields (item name, phone) use last-write-wins by server timestamp; losing version is kept in audit log
-- [x] **SYNC-10**: Sync tests cover: replay (idempotency), offline-to-online, conflicting edits, server restart mid-batch
-
-### Subscriptions
-
-- [x] **SUBS-01**: New accounts get a 14-day free trial with all features, no payment method required
-- [x] **SUBS-02**: Plans (Monthly, Quarterly, Yearly) are stored in a Plan model editable from Django admin — no hardcoded limits
-- [x] **SUBS-03**: Plan limits include: number of employees, number of shops, backup retention days, export access
-- [x] **SUBS-04**: Owner can subscribe via Razorpay Subscriptions (web) or Google Play Billing (Android)
-- [x] **SUBS-05**: Razorpay webhook signature is verified; payload is saved to DB first, then processed by a django-q2 job; handler is idempotent
-- [x] **SUBS-06**: Google Play Billing purchase is verified on the server via the Google Play Developer API
-- [x] **SUBS-07**: Subscription status is enforced on the server on every protected API call
-- [x] **SUBS-08**: After trial/subscription expiry: 5-day grace period (all features), then read-only mode
-- [x] **SUBS-09**: Data is never deleted after expiry; Excel/PDF export is available for 90 days after expiry
-- [x] **SUBS-10**: Prorated upgrade and downgrade is supported
-
-### PWA & Frontend
-
-- [x] **PWA-01**: Frontend is a React 18 + TypeScript + Vite + Tailwind CSS PWA with a service worker and web manifest
-- [x] **PWA-02**: Service worker caches the app shell so the app opens with no network (offline-first)
-- [x] **PWA-03**: IndexedDB via Dexie.js is used for offline storage
-- [x] **PWA-04**: Frontend builds to static files served by Django (whitenoise) — single deployable unit
-- [x] **PWA-05**: Three theme modes: Light, Dark, System; stored per user; switch instantly, no reload
-- [x] **PWA-06**: Design tokens follow the strict grayscale spec (no purple, no gradients, WCAG AA)
-- [x] **PWA-07**: Hindi and English UI using i18next; layouts handle longer Hindi labels with wrapping
-- [x] **PWA-08**: Touch targets are minimum 44px; POS buttons minimum 56px
-- [x] **PWA-09**: Page load under 3 seconds on 3G on a device with under 2 GB RAM
-- [x] **PWA-10**: All 10 screens implemented: Login, Home dashboard, POS/Billing, Customer ledger, Item master, Stock, Cash book, Reports, Settings, Sync status indicator
-
-### Android (Capacitor)
-
-- [x] **ANDR-01**: Capacitor project wraps the PWA for Android
-- [x] **ANDR-02**: Project builds as a signed Android App Bundle (AAB) for Google Play submission
-- [x] **ANDR-03**: Google Play billing plugin integrated; purchase tokens verified on the server
-
-### Infrastructure & Deployment
-
-- [x] **INFR-01**: `/healthz` endpoint checks DB connectivity and returns 200 or 503
-- [x] **INFR-02**: gunicorn config: worker count from `WEB_CONCURRENCY` (default 2), `max_requests` set, graceful timeout set, logs to stdout
-- [x] **INFR-03**: `render.yaml` (or `Procfile`) for PaaS deploy (Render/Railway); migrations run as a release step, never on web startup
-- [x] **INFR-04**: VPS fallback: `gunicorn.conf.py`, systemd unit (`Restart=always`), `nginx.conf`
-- [x] **INFR-05**: `.env.example` documents every environment variable with explanation
-- [x] **INFR-06**: Sentry captures all unhandled exceptions with `shop_id` and `user_id` tags; no PII in logs
-- [x] **INFR-07**: `DEBUG=False` enforced in production; `ALLOWED_HOSTS` from env; `SECURE_*` headers enabled
-- [x] **INFR-08**: `CONN_MAX_AGE` set; app runs within 512 MB at 2 gunicorn workers
-
-### Backups & Restore
-
-- [x] **BACK-01**: Nightly `pg_dump` encrypted with a key from env, uploaded to S3-compatible or Backblaze B2 storage
-- [x] **BACK-02**: 30-day backup retention; backups run from a django-q2 scheduled task, not the web process
-- [x] **BACK-03**: Manual JSON export per shop available from the UI
-- [x] **BACK-04**: `deploy/backup.sh` and `deploy/restore.sh` scripts exist and are documented
-- [x] **BACK-05**: `restore.sh` restores into a staging DB; monthly restore drill is documented
-
-### Admin Panel
-
-- [x] **ADMN-01**: Customized Django admin lists shops with subscription status, MRR, churn, failed payments
-- [x] **ADMN-02**: Admin can extend a trial or plan manually with a mandatory reason note logged in the audit log
-- [x] **ADMN-03**: Feature flags per plan are configurable from Django admin
-
-## v2 Requirements
-
-Deferred to future release. Tracked but not in current roadmap.
-
-### Prepared Food (UI)
-
-- **FOOD-01**: UI for recipe mapping (phase 2 — models built in v1)
-- **FOOD-02**: UI for wastage entries
-- **FOOD-03**: Expiry tracking UI for frozen items
-- **FOOD-04**: Fryer oil change log UI
-
-### Advanced Features
-
-- **ADV-01**: Barcode scanner hardware integration (USB/Bluetooth)
-- **ADV-02**: GST filing reports (GSTR-1 format)
-- **ADV-03**: Multi-language support beyond Hindi and English
-- **ADV-04**: Customer loyalty points system
-- **ADV-05**: Supplier auto-reorder suggestions
-
-## Out of Scope
-
-| Feature | Reason |
-|---------|--------|
-| Redis or Celery | Explicitly replaced by django-q2 with Postgres ORM broker; removes Redis operational dependency |
-| Docker | Not in scope per spec; deployment via gunicorn/systemd or PaaS |
-| WeasyPrint | Heavy system dependencies cause deploy failures; replaced by ReportLab |
-| Real-time WebSocket push | Offline-first polling sync is sufficient for MVP |
-| Hard deletes from API or UI | Soft-delete everywhere for audit compliance and data safety |
-| Float money storage | All amounts in integer paise (BigIntegerField) — no exceptions |
-| Age-restricted product compliance | Will stop and ask before adding any such regulatory category |
-| WhatsApp Business API | wa.me links used instead — no API cost or approval required for MVP |
-| Native iOS app | Android AAB via Capacitor is sufficient for v1; iOS deferred |
-
-## Traceability
-
-Which phases cover which requirements. Updated during roadmap creation.
-
-| Requirement | Phase | Status |
-|-------------|-------|--------|
-| AUTH-01–08 | Phase 1 | Pending |
-| INFR-01–08 | Phase 1 | Pending |
-| BACK-01–05 | Phase 1 | Pending |
-| ITEM-01–04 | Phase 2 | Pending |
-| STCK-01–05 | Phase 2 | Pending |
-| CUST-01–07 | Phase 3 | Pending |
-| SUPP-01–04 | Phase 3 | Pending |
-| BILL-01–09 | Phase 4 | Pending |
-| CASH-01–05 | Phase 4 | Pending |
-| SYNC-01–10 | Phase 5 | Pending |
-| REPT-01–06 | Phase 6 | Pending |
-| AUDT-01–04 | Phase 6 | Pending |
-| SUBS-01–10 | Phase 7 | Pending |
-| ADMN-01–03 | Phase 7 | Pending |
-| PWA-01–10 | Phase 8 | Pending |
-| ANDR-01–03 | Phase 8 | Pending |
-
-**Coverage:**
-- v1 requirements: 83 total
-- Mapped to phases: 83
-- Unmapped: 0 ✓
+### Sync, Reports, Subscriptions & PWA (v1.0)
+- [x] **SYNC-01**–**10**: Offline sync engine with monotonic cursor, idempotency, and Dexie.js
+- [x] **REPT-01**–**06**: Daily/weekly/monthly sales, gross profit, Excel (.xlsx) and PDF (.pdf) export
+- [x] **AUDT-01**–**04**: Immutable audit log with user, timestamp, old/new values
+- [x] **SUBS-01**–**10**: Subscriptions, 14-day trial, Razorpay, Google Play Billing
+- [x] **PWA-01**–**10**: React 18 PWA, Tailwind CSS, dark/light theme, i18n English/Hindi
+- [x] **ANDR-01**–**03**: Signed Capacitor Android configuration and build guide
 
 ---
-*Requirements defined: 2026-11-04*
-*Last updated: 2026-11-04 after initial definition*
+
+## Milestone 2: Retail Operations & Inventory Integrity (v1.1) — 🚀 ACTIVE
+
+### 1. Products (Expanded Module)
+- [ ] **PROD-01**: Product model has name (English and Hindi), category (Cigarette, Cold Drink, Chips, Biscuit, Maggi and Snacks, Prepared Food, Chai, Others), brand, variant or flavor, pack size, unit (`pc`, `pack`, `kg`, `ltr`), selling price, cost price, MRP, optional barcode (unique per shop), GST category (HSN optional), and active flag.
+- [ ] **PROD-02**: Parent-child product variants: parent product has child variants (e.g. Maggi masala, Maggi chicken) where each variant maintains its own independent price, cost, barcode, and stock.
+- [ ] **PROD-03**: Quick-item flag: products marked as quick items appear on the POS grid, and shop owner can reorder the grid display sequence.
+- [ ] **PROD-04**: Bulk import from Excel or CSV with pre-save row-by-row error preview; nothing is committed until owner confirms.
+- [ ] **PROD-05**: Price history logging: every price change logs timestamp, old price, new price, and modifying user. Past bills retain original selling price.
+- [ ] **PROD-06**: Product deactivation policy: products are never hard-deleted; once sold, they can only be deactivated.
+
+### 2. Phone Numbers & Identity
+- [ ] **PHON-01**: Store all phone numbers in standard E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login. Client inputs 10 digits and +91 is added automatically.
+- [ ] **PHON-02**: Client and server validation ensuring exactly 10 digits with first digit between 6 and 9.
+- [ ] **PHON-03**: Unique customer phone per shop; entering an existing phone automatically opens the existing customer profile instead of duplicating.
+- [ ] **PHON-04**: Customer search by full phone, last 4 digits, or name with results returning in under 2 seconds.
+- [ ] **PHON-05**: Role-based phone visibility: cashiers see only masked phone (`******1234`), owner sees full number. Phones are masked in application logs.
+- [ ] **PHON-06**: WhatsApp reminder and bill links use `wa.me` links constructed from the stored E.164 phone number.
+- [ ] **PHON-07**: OTP policy: OTP expires in 5 minutes, allows max 3 attempts, followed by a 15-minute lockout.
+
+### 3. POS Operations & Bill Lifecycle
+- [ ] **POS-01**: Hold bill: cashier can park an unfinished bill with custom name/number and resume it later.
+- [ ] **POS-02**: Line-item discounts: support per-line % or flat ₹ discount; cashiers are capped at an owner-configured maximum; all discounts are audit-logged.
+- [ ] **POS-03**: Cancel bill: allowed only on the same day, requires owner PIN and mandatory reason; fully logged.
+- [ ] **POS-04**: Reprint & WhatsApp resend: past bills can be reprinted or resent via WhatsApp from history; reprint action is audit-logged.
+
+### 4. Returns, Credit Notes & Udhaar Allocation
+- [ ] **RETN-01**: Returns create a credit note and restore inventory stock; adjust customer balance or issue cash refund; original bill is never edited.
+- [ ] **UDHR-01**: Udhaar limit enforcement: customer balance cannot exceed credit limit without owner PIN override; override is audit-logged.
+- [ ] **UDHR-02**: Partial payment allocation: payments are allocated FIFO to the oldest unpaid bill first, and allocation breakdown is displayed on the customer ledger.
+
+### 5. Stock Audit, Shift Handover & Offline Conflicts
+- [ ] **STCK-06**: Stock adjustment: adjustments for damage, theft, or count correction require mandatory reason; cashiers require owner approval.
+- [ ] **STCK-07**: Physical stock count: dedicated screen to input counted quantities, compute discrepancy variance, and submit for owner approval.
+- [ ] **SHFT-01**: Shift handover: closing cashier records cash count, opening cashier records cash count; discrepancies are flagged and never auto-corrected.
+- [ ] **SYNC-11**: Stock conflict handling: if two devices sell the last unit offline, server accepts the first sale and flags the second as "stock conflict" for owner resolution; bill is never dropped.
+
+### 6. Expenses & Comprehensive Audit Log
+- [ ] **EXPN-01**: Shop expenses: track category, amount (paise), date, and payment mode; expense totals feed the P&L profit report.
+- [ ] **AUDT-05**: Immutable audit log covers discounts, price changes, returns, cancels, stock adjustments, and staff logins; audit entries cannot be edited or deleted.
+- [ ] **TEST-01**: Mandatory test suite covering duplicate phone handling, phone validation, sub-string/last-4 search, price history immutability, returns/cancels, concurrent offline sales of last stock unit, and hold/resume idempotency.
+
+---
+
+## Out of Scope (Milestone 2)
+
+- Prepared food recipes and fryer log UI (models kept in backend, UI deferred to Phase 3)
+- Multi-shop switcher, loyalty points, GST B2B tax invoice format
+- Thermal Bluetooth printing (PDF and WhatsApp only)
+- Regulated / age-restricted product compliance features (ask before adding)
+- Dropping any database columns or permanent hard deletes
