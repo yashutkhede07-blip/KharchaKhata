@@ -88,10 +88,10 @@
 - [x] **PHON-07**: OTP policy: OTP expires in 5 minutes, allows max 3 attempts, followed by a 15-minute lockout.
 
 ### 3. POS Operations & Bill Lifecycle
-- [ ] **POS-01**: Hold bill: cashier can park an unfinished bill with custom name/number and resume it later.
-- [ ] **POS-02**: Line-item discounts: support per-line % or flat ₹ discount; cashiers are capped at an owner-configured maximum; all discounts are audit-logged.
-- [ ] **POS-03**: Cancel bill: allowed only on the same day, requires owner PIN and mandatory reason; fully logged.
-- [ ] **POS-04**: Reprint & WhatsApp resend: past bills can be reprinted or resent via WhatsApp from history; reprint action is audit-logged.
+- [x] **POS-01**: Hold bill: cashier can park an unfinished bill with custom name/number and resume it later.
+- [x] **POS-02**: Line-item discounts: support per-line % or flat ₹ discount; cashiers are capped at an owner-configured maximum; all discounts are audit-logged.
+- [x] **POS-03**: Cancel bill: allowed only on the same day, requires owner PIN and mandatory reason; fully logged.
+- [x] **POS-04**: Reprint & WhatsApp resend: past bills can be reprinted or resent via WhatsApp from history; reprint action is audit-logged.
 
 ### 4. Returns, Credit Notes & Udhaar Allocation
 - [ ] **RETN-01**: Returns create a credit note and restore inventory stock; adjust customer balance or issue cash refund; original bill is never edited.

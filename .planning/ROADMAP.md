@@ -27,8 +27,8 @@
 |---|-------|------|--------------|--------|
 | 9 | Product Master & Bulk Import | Expanded dual-language products, variants, quick-item grid, bulk Excel/CSV import, price history & soft-deactivation | PROD-01–06 | ✅ Complete |
 | 10 | Phone Number System & E.164 Identity | Universal E.164 phone numbers (+91), 10-digit validation [6-9], duplicate auto-open, sub-2s search, role masking & hardened OTP | PHON-01–07 | ✅ Complete |
-| 11 | POS Operations & Bill Lifecycle | Bill park/hold & resume, per-line discounts with cashier caps, same-day bill cancel with PIN, bill reprint & resend audit | POS-01–04 | ⏳ Ready |
-| 12 | Credit Notes, Returns & Udhaar Allocation | Returns creating credit notes with stock restoration, udhaar credit limit enforcement with owner override, FIFO partial payment allocation | RETN-01, UDHR-01–02 | ⏳ Queued |
+| 11 | POS Operations & Bill Lifecycle | Bill park/hold & resume, per-line discounts with cashier caps, same-day bill cancel with PIN, bill reprint & resend audit | POS-01–04 | ✅ Complete |
+| 12 | Credit Notes, Returns & Udhaar Allocation | Returns creating credit notes with stock restoration, udhaar credit limit enforcement with owner override, FIFO partial payment allocation | RETN-01, UDHR-01–02 | ⏳ Ready |
 | 13 | Stock Audit, Shift Handover & Offline Conflicts | Stock adjustments with reason & cashier approval, physical stock count variance screen, shift handover dual-cash count, 2-device offline stock conflicts | STCK-06–07, SHFT-01, SYNC-11 | ⏳ Queued |
 | 14 | Expenses, Audit Trail & Verification | Shop expense tracking feeding P&L reports, comprehensive immutable audit trail (discounts/prices/returns/cancels/stock/logins), end-to-end test suite | EXPN-01, AUDT-05, TEST-01 | ⏳ Queued |
 
@@ -78,9 +78,9 @@
 
 ---
 
-### Phase 11: POS Operations & Bill Lifecycle
+### Phase 11: POS Operations & Bill Lifecycle (Completed ✅)
 **Goal:** Implement essential POS billing workflow enhancements: bill parking/holding with custom identifier and resumption, per-line item discounts (% or flat ₹) capped at owner-configured cashier limits with audit logging, same-day bill cancellation requiring owner PIN and reason, and bill reprint/resend with audit logging.  
-**Order:** 3rd in delivery  
+**Order:** 3rd in delivery — Status: Complete ✅ (All 4 requirements verified)  
 **Requirements:** POS-01, POS-02, POS-03, POS-04  
 **Success Criteria:**
 1. Cashier can park/hold an unfinished bill with a table/customer name; hold bill state persists in local Dexie and server; cashier can resume bill anytime without cart loss.
