@@ -21,6 +21,9 @@ env = environ.Env(
     SMS_BACKEND=(str, 'accounts.sms.console.ConsoleSMSBackend'),
     SENTRY_DSN=(str, ''),
     ENVIRONMENT=(str, 'development'),
+    GEMINI_API_KEY=(str, ''),
+    GEMINI_PRIMARY_MODEL=(str, 'gemini-2.5-flash'),
+    GEMINI_FALLBACK_MODEL=(str, 'gemini-2.5-flash-lite'),
 )
 
 # Read .env file if it exists
@@ -31,6 +34,9 @@ if env_file.exists():
 SECRET_KEY = env('DJANGO_SECRET_KEY')
 DEBUG = env('DJANGO_DEBUG')
 ALLOWED_HOSTS = env('ALLOWED_HOSTS')
+GEMINI_API_KEY = env('GEMINI_API_KEY')
+GEMINI_PRIMARY_MODEL = env('GEMINI_PRIMARY_MODEL')
+GEMINI_FALLBACK_MODEL = env('GEMINI_FALLBACK_MODEL')
 
 # Application definition
 INSTALLED_APPS = [
