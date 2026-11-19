@@ -8,6 +8,12 @@ class AuditAction(models.TextChoices):
     UPDATE = 'UPDATE', 'Update'
     SOFT_DELETE = 'SOFT_DELETE', 'Soft Delete'
     CONFLICT_LOST = 'CONFLICT_LOST', 'Conflict Lost (Overwritten)'
+    DISCOUNT_APPLIED = 'DISCOUNT_APPLIED', 'Discount Applied'
+    BILL_CANCELLED = 'BILL_CANCELLED', 'Bill Cancelled'
+    BILL_REPRINTED = 'BILL_REPRINTED', 'Bill Reprinted'
+    BILL_RESENT = 'BILL_RESENT', 'Bill Resent via WhatsApp'
+    BILL_HELD = 'BILL_HELD', 'Bill Held'
+    BILL_RESUMED = 'BILL_RESUMED', 'Bill Resumed'
 
 
 class AuditLogEntry(UUIDModel, TimeStampedModel):

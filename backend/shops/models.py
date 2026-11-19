@@ -13,6 +13,9 @@ class Shop(UUIDModel, TimeStampedModel, SoftDeleteModel):
     address = models.TextField(blank=True)
     currency = models.CharField(max_length=10, default='INR')
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='owned_shops')
+    owner_pin = models.CharField(max_length=128, default='1234', blank=True)
+    max_cashier_discount_percent = models.PositiveIntegerField(default=10)
+    max_cashier_discount_paise = models.BigIntegerField(default=5000)
 
     def __str__(self):
         return f"{self.name} ({self.prefix})"

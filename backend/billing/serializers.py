@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from billing.models import Bill, BillItem, PaymentMode, BillStatus
+from billing.models import Bill, BillItem, HeldBill, PaymentMode, BillStatus
 from inventory.models import Item, ItemVariant
 from common.phone import mask_phone, build_wa_me_url
 
@@ -23,7 +23,8 @@ class BillItemSerializer(serializers.ModelSerializer):
         model = BillItem
         fields = [
             'id', 'item', 'variant', 'item_name', 'quantity',
-            'unit_price_paise', 'subtotal_paise'
+            'unit_price_paise', 'discount_paise', 'discount_percent',
+            'discount_reason', 'subtotal_paise'
         ]
         read_only_fields = ['id', 'subtotal_paise']
 
@@ -33,6 +34,9 @@ class BillItemInputSerializer(serializers.Serializer):
     variant_id = serializers.UUIDField(required=False, allow_null=True)
     quantity = serializers.IntegerField(min_value=1, default=1)
     unit_price_paise = serializers.IntegerField(required=False, min_value=0)
+    discount_paise = serializers.IntegerField(required=False, default=0, min_value=0)
+    discount_percent = serializers.DecimalField(required=False, max_digits=5, decimal_places=2, default=0.0)
+    discount_reason = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class BillSerializer(serializers.ModelSerializer):
@@ -49,6 +53,8 @@ class BillSerializer(serializers.ModelSerializer):
             'tax_paise', 'final_amount_paise', 'payment_mode',
             'cash_amount_paise', 'upi_amount_paise', 'udhaar_amount_paise',
             'status', 'notes', 'created_by', 'created_by_phone',
+            'cancelled_at', 'cancelled_by', 'cancellation_reason',
+            'reprint_count', 'resend_count',
             'items', 'wa_me_url', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_by', 'created_at', 'updated_at']
@@ -87,6 +93,7 @@ class CreateBillInputSerializer(serializers.Serializer):
     upi_amount_paise = serializers.IntegerField(default=0, min_value=0)
     udhaar_amount_paise = serializers.IntegerField(default=0, min_value=0)
     notes = serializers.CharField(required=False, allow_blank=True)
+    owner_pin = serializers.CharField(required=False, allow_blank=True)
 
     def validate(self, data):
         items = data.get('items', [])
@@ -105,4 +112,31 @@ class CreateBillInputSerializer(serializers.Serializer):
                 raise serializers.ValidationError("Customer is mandatory when Udhaar is included in Split payment.")
 
         return data
+
+
+class CancelBillInputSerializer(serializers.Serializer):
+    owner_pin = serializers.CharField(max_length=50)
+    reason = serializers.CharField(min_length=3, max_length=500)
+
+
+class HeldBillSerializer(serializers.ModelSerializer):
+    customer_name = serializers.CharField(source='customer.name', read_only=True)
+    created_by_phone = serializers.CharField(source='created_by.phone', read_only=True)
+
+    class Meta:
+        model = HeldBill
+        fields = [
+            'id', 'shop', 'device_id', 'label', 'customer', 'customer_name',
+            'cart_data', 'notes', 'created_by', 'created_by_phone',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'shop', 'created_by', 'created_at', 'updated_at']
+
+
+class CreateHeldBillInputSerializer(serializers.Serializer):
+    label = serializers.CharField(max_length=100)
+    device_id = serializers.CharField(max_length=50, default='COUNTER1')
+    customer_id = serializers.UUIDField(required=False, allow_null=True)
+    cart_data = serializers.ListField(child=serializers.DictField())
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
 

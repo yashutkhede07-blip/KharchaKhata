@@ -1,11 +1,13 @@
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import exceptions
 
 from billing.models import Bill, BillItem, DeviceSequenceTracker, PaymentMode, BillStatus
 from inventory.models import Item, ItemVariant, StockMovementReason
 from inventory.services import StockService
 from ledgers.models import Customer, CustomerLedgerEntry, CustomerEntryType, PaymentMode as LedgerPaymentMode
+from audit.models import AuditLogEntry, AuditAction
 
 class BillingService:
     @staticmethod
@@ -72,7 +74,15 @@ class BillingService:
                 item_name = item.name
 
             quantity = item_data['quantity']
-            subtotal = unit_price * quantity
+            line_gross = unit_price * quantity
+            line_disc_paise = item_data.get('discount_paise', 0)
+            line_disc_pct = item_data.get('discount_percent', 0.0)
+            line_disc_reason = item_data.get('discount_reason', '')
+
+            if line_disc_pct and not line_disc_paise:
+                line_disc_paise = int((line_gross * float(line_disc_pct)) / 100)
+
+            subtotal = max(0, line_gross - line_disc_paise)
             total_amount_paise += subtotal
 
             bill_items_to_create.append({
@@ -81,6 +91,9 @@ class BillingService:
                 'item_name': item_name,
                 'quantity': quantity,
                 'unit_price_paise': unit_price,
+                'discount_paise': line_disc_paise,
+                'discount_percent': line_disc_pct,
+                'discount_reason': line_disc_reason,
                 'subtotal_paise': subtotal
             })
 
@@ -138,6 +151,7 @@ class BillingService:
         )
 
         # Create BillItems and Decrement Stock atomically
+        total_line_discounts = 0
         for line in bill_items_to_create:
             BillItem.objects.create(
                 bill=bill,
@@ -146,8 +160,12 @@ class BillingService:
                 item_name=line['item_name'],
                 quantity=line['quantity'],
                 unit_price_paise=line['unit_price_paise'],
+                discount_paise=line['discount_paise'],
+                discount_percent=line['discount_percent'],
+                discount_reason=line['discount_reason'],
                 subtotal_paise=line['subtotal_paise']
             )
+            total_line_discounts += line['discount_paise']
 
             # Auto-decrement stock via immutable ledger
             StockService.record_movement(
@@ -173,4 +191,88 @@ class BillingService:
                 created_by=user
             )
 
+        # Audit discount if line or bill discount was applied
+        total_discount_given = total_line_discounts + discount_paise
+        if total_discount_given > 0:
+            AuditLogEntry.objects.create(
+                shop=shop,
+                user=user,
+                model_name='Bill',
+                record_id=str(bill.id),
+                action=AuditAction.DISCOUNT_APPLIED,
+                old_values={'discount_paise': 0},
+                new_values={
+                    'total_discount_paise': total_discount_given,
+                    'line_discounts_paise': total_line_discounts,
+                    'bill_discount_paise': discount_paise,
+                    'bill_number': bill.bill_number
+                },
+                notes=f"Discount of ₹{total_discount_given/100:.2f} applied on Bill {bill.bill_number}"
+            )
+
         return bill, True
+
+    @staticmethod
+    @transaction.atomic
+    def cancel_bill_atomic(shop, bill_id, user, owner_pin, reason):
+        bill = get_object_or_404(Bill.objects.select_for_update(), id=bill_id, shop=shop)
+
+        if bill.status == BillStatus.CANCELLED:
+            raise exceptions.ValidationError("This bill has already been cancelled.")
+
+        if bill.created_at.date() != timezone.now().date():
+            raise exceptions.ValidationError("Bills can only be cancelled on the same calendar day.")
+
+        expected_pin = shop.owner_pin or '1234'
+        if not owner_pin or str(owner_pin).strip() != str(expected_pin).strip():
+            raise exceptions.PermissionDenied("Invalid owner PIN.")
+
+        if not reason or not reason.strip():
+            raise exceptions.ValidationError("A cancellation reason is required.")
+
+        # Update bill status
+        bill.status = BillStatus.CANCELLED
+        bill.cancelled_at = timezone.now()
+        bill.cancelled_by = user
+        bill.cancellation_reason = reason.strip()
+        bill.save(update_fields=['status', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'updated_at'])
+
+        # Restore stock for each item in bill
+        for b_item in bill.items.all():
+            StockService.record_movement(
+                shop=shop,
+                item=b_item.item,
+                variant=b_item.variant,
+                delta=b_item.quantity,
+                reason=StockMovementReason.RETURN,
+                reference_id=bill.bill_number,
+                notes=f"Restored from cancelled bill {bill.bill_number}: {reason.strip()}",
+                user=user
+            )
+
+        # Reverse udhaar if applicable
+        if bill.udhaar_amount_paise > 0 and bill.customer:
+            CustomerLedgerEntry.objects.create(
+                shop=shop,
+                customer=bill.customer,
+                entry_type=CustomerEntryType.PAYMENT_RECEIVED,
+                amount_paise=bill.udhaar_amount_paise,
+                notes=f"Cancellation reversal for bill {bill.bill_number}",
+                reference_id=f"REV-{bill.bill_number}",
+                created_by=user
+            )
+
+        # Audit log
+        AuditLogEntry.objects.create(
+            shop=shop,
+            user=user,
+            model_name='Bill',
+            record_id=str(bill.id),
+            action=AuditAction.BILL_CANCELLED,
+            old_values={'status': BillStatus.COMPLETED, 'final_amount_paise': bill.final_amount_paise},
+            new_values={'status': BillStatus.CANCELLED, 'reason': reason.strip()},
+            notes=f"Cancelled bill {bill.bill_number}: {reason.strip()}"
+        )
+
+        return bill
+
