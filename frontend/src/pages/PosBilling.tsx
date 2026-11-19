@@ -2,9 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Search, Plus, Minus, Trash2, CheckCircle2,
-  Share2, Printer, RotateCcw, UserCheck, Sparkles
+  Share2, Printer, RotateCcw, UserCheck, Sparkles, Layers, X
 } from 'lucide-react';
 import { db, type LocalBill } from '../db';
+
+interface Variant {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  unit: string;
+}
 
 interface CartItem {
   id: string;
@@ -12,16 +20,21 @@ interface CartItem {
   price: number;
   qty: number;
   unit: string;
+  variantId?: string;
 }
 
 interface CatalogItem {
   id: string;
   name: string;
+  name_en?: string;
+  name_hi?: string;
   category: string;
   price: number;
   packPrice?: number;
   stock: number;
   unit: string;
+  quick_add_order?: number;
+  variants?: Variant[];
 }
 
 export const PosBilling: React.FC = () => {
@@ -33,44 +46,183 @@ export const PosBilling: React.FC = () => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [completedBill, setCompletedBill] = useState<LocalBill | null>(null);
+  const [selectedItemForVariant, setSelectedItemForVariant] = useState<CatalogItem | null>(null);
 
-  const categories = ['ALL', 'Cigarettes', 'Cold Drinks', 'Snacks', 'Chai & Food', 'Paan Masala'];
+  const categories = [
+    'ALL', 'Cigarette', 'Cold Drink', 'Chips', 'Biscuit',
+    'Maggi and Snacks', 'Prepared Food', 'Chai', 'Others'
+  ];
 
   const catalog: CatalogItem[] = [
-    { id: '1', name: 'Gold Flake Kings', category: 'Cigarettes', price: 18.00, packPrice: 180.00, stock: 84, unit: 'Stick' },
-    { id: '2', name: 'Classic Milds', category: 'Cigarettes', price: 20.00, packPrice: 200.00, stock: 6, unit: 'Stick' },
-    { id: '3', name: 'Marlboro Gold Lights', category: 'Cigarettes', price: 20.00, packPrice: 200.00, stock: 45, unit: 'Stick' },
-    { id: '4', name: 'Wills Navy Cut', category: 'Cigarettes', price: 12.00, packPrice: 120.00, stock: 120, unit: 'Stick' },
-    { id: '5', name: 'Thums Up 250ml (Cold)', category: 'Cold Drinks', price: 20.00, stock: 4, unit: 'Bottle' },
-    { id: '6', name: 'Coca Cola 250ml Can', category: 'Cold Drinks', price: 40.00, stock: 24, unit: 'Can' },
-    { id: '7', name: 'Red Bull 250ml', category: 'Cold Drinks', price: 125.00, stock: 16, unit: 'Can' },
-    { id: '8', name: 'Sting Energy 250ml', category: 'Cold Drinks', price: 20.00, stock: 32, unit: 'Bottle' },
-    { id: '9', name: 'Maggi Masala (Cooked)', category: 'Chai & Food', price: 35.00, stock: 999, unit: 'Plate' },
-    { id: '10', name: 'Adrak Masala Chai', category: 'Chai & Food', price: 12.00, stock: 999, unit: 'Cup' },
-    { id: '11', name: 'Lays Magic Masala (Blue)', category: 'Snacks', price: 10.00, stock: 36, unit: 'Pack' },
-    { id: '12', name: 'Kurkure Masala Munch', category: 'Snacks', price: 20.00, stock: 28, unit: 'Pack' },
-    { id: '13', name: 'Rajnigandha Silver Coated', category: 'Paan Masala', price: 40.00, stock: 50, unit: 'Pouch' },
-    { id: '14', name: 'Vimal Pan Masala', category: 'Paan Masala', price: 10.00, stock: 85, unit: 'Pouch' },
+    {
+      id: '1',
+      name: 'Gold Flake Kings',
+      name_en: 'Gold Flake Kings',
+      name_hi: 'गोल्ड फ्लेक किंग्स',
+      category: 'Cigarette',
+      price: 18.00,
+      packPrice: 180.00,
+      stock: 84,
+      unit: 'Stick',
+      quick_add_order: 1,
+      variants: [
+        { id: 'v1', name: 'Loose Stick', price: 18.00, stock: 84, unit: 'Stick' },
+        { id: 'v2', name: 'Full Pack (10s)', price: 180.00, stock: 12, unit: 'Pack' },
+      ]
+    },
+    {
+      id: '2',
+      name: 'Classic Milds',
+      name_en: 'Classic Milds',
+      name_hi: 'क्लासिक माइल्ड्स',
+      category: 'Cigarette',
+      price: 20.00,
+      packPrice: 200.00,
+      stock: 6,
+      unit: 'Stick',
+      quick_add_order: 2,
+    },
+    {
+      id: '3',
+      name: 'Marlboro Gold Lights',
+      name_en: 'Marlboro Gold Lights',
+      name_hi: 'मार्लबोरो लाइट्स',
+      category: 'Cigarette',
+      price: 20.00,
+      packPrice: 200.00,
+      stock: 45,
+      unit: 'Stick',
+      quick_add_order: 3,
+    },
+    {
+      id: '4',
+      name: 'Wills Navy Cut',
+      name_en: 'Wills Navy Cut',
+      name_hi: 'नेवी कट',
+      category: 'Cigarette',
+      price: 12.00,
+      packPrice: 120.00,
+      stock: 120,
+      unit: 'Stick',
+      quick_add_order: 4,
+    },
+    {
+      id: '5',
+      name: 'Thums Up 250ml (Cold)',
+      name_en: 'Thums Up 250ml',
+      name_hi: 'थम्स अप 250ml',
+      category: 'Cold Drink',
+      price: 20.00,
+      stock: 4,
+      unit: 'Bottle',
+      quick_add_order: 5,
+    },
+    {
+      id: '6',
+      name: 'Coca Cola 250ml Can',
+      name_en: 'Coca Cola Can',
+      category: 'Cold Drink',
+      price: 40.00,
+      stock: 24,
+      unit: 'Can',
+      quick_add_order: 6,
+    },
+    {
+      id: '7',
+      name: 'Sting Energy 250ml',
+      name_en: 'Sting Energy',
+      category: 'Cold Drink',
+      price: 20.00,
+      stock: 32,
+      unit: 'Bottle',
+      quick_add_order: 7,
+    },
+    {
+      id: '8',
+      name: 'Maggi 2-Minute Noodles',
+      name_en: 'Maggi Noodles',
+      name_hi: 'मैगी नूडल्स',
+      category: 'Maggi and Snacks',
+      price: 14.00,
+      stock: 40,
+      unit: 'Pack',
+      quick_add_order: 8,
+      variants: [
+        { id: 'mv1', name: 'Masala Pack', price: 14.00, stock: 28, unit: 'Pack' },
+        { id: 'mv2', name: 'Special Chicken Pack', price: 20.00, stock: 12, unit: 'Pack' },
+        { id: 'mv3', name: 'Cooked Hot Bowl', price: 35.00, stock: 999, unit: 'Plate' },
+      ]
+    },
+    {
+      id: '9',
+      name: 'Adrak Masala Chai',
+      name_en: 'Masala Chai',
+      name_hi: 'अदरक मसाला चाय',
+      category: 'Chai',
+      price: 12.00,
+      stock: 999,
+      unit: 'Cup',
+      quick_add_order: 9,
+    },
+    {
+      id: '10',
+      name: 'Lays Magic Masala (Blue)',
+      name_en: 'Lays Magic Masala',
+      category: 'Chips',
+      price: 10.00,
+      stock: 36,
+      unit: 'Pack',
+      quick_add_order: 10,
+    },
+    {
+      id: '11',
+      name: 'Parle-G Gold Biscuit',
+      name_en: 'Parle-G Gold',
+      category: 'Biscuit',
+      price: 10.00,
+      stock: 50,
+      unit: 'Pack',
+      quick_add_order: 11,
+    },
+    {
+      id: '12',
+      name: 'Rajnigandha Silver',
+      name_en: 'Rajnigandha Silver',
+      name_hi: 'रजनीगंधा',
+      category: 'Others',
+      price: 40.00,
+      stock: 50,
+      unit: 'Pouch',
+      quick_add_order: 12,
+    },
   ];
 
   const [cart, setCart] = useState<CartItem[]>([
     { id: '1', name: 'Gold Flake Kings', price: 18.00, qty: 2, unit: 'Stick' },
-    { id: '10', name: 'Adrak Masala Chai', price: 12.00, qty: 1, unit: 'Cup' },
+    { id: '9', name: 'Adrak Masala Chai', price: 12.00, qty: 1, unit: 'Cup' },
   ]);
 
-  const addToCart = (item: CatalogItem, isPack = false) => {
-    const itemPrice = isPack && item.packPrice ? item.packPrice : item.price;
-    const itemName = isPack ? `${item.name} (Pack)` : item.name;
-    const itemUnit = isPack ? 'Pack' : item.unit;
-    const itemId = isPack ? `${item.id}-pack` : item.id;
+  const addToCart = (item: CatalogItem, variant?: Variant) => {
+    const itemPrice = variant ? variant.price : item.price;
+    const itemName = variant ? `${item.name} (${variant.name})` : item.name;
+    const itemUnit = variant ? variant.unit : item.unit;
+    const cartItemId = variant ? `${item.id}-${variant.id}` : item.id;
 
     setCart((prev) => {
-      const existing = prev.find((i) => i.id === itemId);
+      const existing = prev.find((i) => i.id === cartItemId);
       if (existing) {
-        return prev.map((i) => (i.id === itemId ? { ...i, qty: i.qty + 1 } : i));
+        return prev.map((i) => (i.id === cartItemId ? { ...i, qty: i.qty + 1 } : i));
       }
-      return [...prev, { id: itemId, name: itemName, price: itemPrice, qty: 1, unit: itemUnit }];
+      return [...prev, { id: cartItemId, name: itemName, price: itemPrice, qty: 1, unit: itemUnit, variantId: variant?.id }];
     });
+  };
+
+  const handleItemClick = (item: CatalogItem) => {
+    if (item.variants && item.variants.length > 0) {
+      setSelectedItemForVariant(item);
+    } else {
+      addToCart(item);
+    }
   };
 
   const updateQty = (id: string, delta: number) => {
@@ -94,15 +246,8 @@ export const PosBilling: React.FC = () => {
 
   const totalAmount = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 
-  // Auto exact tendered cash for non-cash modes
-  useEffect(() => {
-    if (paymentMode !== 'CASH') {
-      setTenderedCash(totalAmount);
-    }
-  }, [paymentMode, totalAmount]);
-
   const changeDue =
-    typeof tenderedCash === 'number' && tenderedCash >= totalAmount
+    paymentMode === 'CASH' && typeof tenderedCash === 'number' && tenderedCash >= totalAmount
       ? tenderedCash - totalAmount
       : 0;
 
@@ -164,11 +309,15 @@ export const PosBilling: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const filteredCatalog = catalog.filter((item) => {
-    const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
-    const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
+  const filteredCatalog = catalog
+    .filter((item) => {
+      const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
+      const matchesSearch =
+        item.name.toLowerCase().includes(search.toLowerCase()) ||
+        (item.name_hi && item.name_hi.includes(search));
+      return matchesCategory && matchesSearch;
+    })
+    .sort((a, b) => (a.quick_add_order || 99) - (b.quick_add_order || 99));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[calc(100vh-7rem)]">
@@ -214,10 +363,15 @@ export const PosBilling: React.FC = () => {
               >
                 <div>
                   <div className="flex items-start justify-between">
-                    <span className="font-bold text-sm text-foreground line-clamp-1">{item.name}</span>
+                    <div>
+                      <span className="font-bold text-sm text-foreground line-clamp-1">{item.name}</span>
+                      {item.name_hi && (
+                        <span className="text-[11px] text-muted block line-clamp-1">{item.name_hi}</span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center space-x-2 mt-1">
-                    <span className="text-[11px] text-muted">{item.category}</span>
+                    <span className="text-[10px] text-muted">{item.category}</span>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
                       isLowStock ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' : 'text-muted'
                     }`}>
@@ -235,22 +389,41 @@ export const PosBilling: React.FC = () => {
                   </div>
 
                   <div className="flex items-center space-x-1.5">
-                    {item.packPrice && (
+                    {item.variants && item.variants.length > 0 ? (
                       <button
-                        onClick={() => addToCart(item, true)}
-                        className="px-2 py-1.5 bg-surfaceHover hover:bg-surface border border-border text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
-                        title="Add full pack"
+                        onClick={() => setSelectedItemForVariant(item)}
+                        className="px-2.5 py-1.5 bg-surfaceHover hover:bg-surface border border-border text-[11px] font-bold rounded-lg transition-colors cursor-pointer flex items-center space-x-1"
+                        title="Choose Variant"
                       >
-                        Pack ₹{item.packPrice}
+                        <Layers className="w-3 h-3 text-purple-600" />
+                        <span>Options</span>
+                      </button>
+                    ) : item.packPrice ? (
+                      <>
+                        <button
+                          onClick={() => addToCart(item, { id: 'pack', name: 'Pack', price: item.packPrice || item.price, stock: 10, unit: 'Pack' })}
+                          className="px-2.5 py-1.5 bg-surfaceHover hover:bg-surface border border-border text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                          title="Add full pack"
+                        >
+                          Pack ₹{item.packPrice}
+                        </button>
+                        <button
+                          onClick={() => addToCart(item)}
+                          className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer"
+                          title="Add single unit"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => handleItemClick(item)}
+                        className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer"
+                        title="Add to cart"
+                      >
+                        <Plus className="w-4 h-4" />
                       </button>
                     )}
-                    <button
-                      onClick={() => addToCart(item, false)}
-                      className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer"
-                      title="Add single stick/unit"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
               </div>
@@ -259,9 +432,8 @@ export const PosBilling: React.FC = () => {
         </div>
       </div>
 
-      {/* Right Column: Active Bill & Rapid Checkout (BILL-04, BILL-05) */}
+      {/* Right Column: Active Bill & Rapid Checkout */}
       <div className="lg:col-span-5 border border-border bg-surface rounded-2xl flex flex-col justify-between p-5 h-full shadow-xs">
-        {/* Header with Clear & Hold actions */}
         <div>
           <div className="flex justify-between items-center border-b border-border pb-3">
             <div>
@@ -448,6 +620,45 @@ export const PosBilling: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Child Variant Selector Modal */}
+      {selectedItemForVariant && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-border pb-3">
+              <div>
+                <span className="font-extrabold text-base text-foreground">{selectedItemForVariant.name}</span>
+                <span className="text-xs text-muted block">Select flavor / variant to add</span>
+              </div>
+              <button
+                onClick={() => setSelectedItemForVariant(null)}
+                className="p-1 rounded-lg hover:bg-surfaceHover text-muted cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {selectedItemForVariant.variants?.map((v) => (
+                <button
+                  key={v.id}
+                  onClick={() => {
+                    addToCart(selectedItemForVariant, v);
+                    setSelectedItemForVariant(null);
+                  }}
+                  className="w-full p-3 border border-border rounded-xl bg-background hover:bg-surfaceHover flex items-center justify-between transition-colors text-left cursor-pointer group"
+                >
+                  <div>
+                    <span className="font-bold text-sm text-foreground block group-hover:text-emerald-600">{v.name}</span>
+                    <span className="text-xs text-muted">Stock: {v.stock} {v.unit}</span>
+                  </div>
+                  <span className="font-mono font-extrabold text-sm text-foreground">₹{v.price.toFixed(2)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bill Completed Success Modal */}
       {completedBill && (

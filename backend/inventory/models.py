@@ -1,6 +1,25 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 from common.models import ShopScopedModel, UUIDModel, TimeStampedModel, SoftDeleteModel
+
+class ProductCategory(models.TextChoices):
+    CIGARETTE = 'Cigarette', 'Cigarette'
+    COLD_DRINK = 'Cold Drink', 'Cold Drink'
+    CHIPS = 'Chips', 'Chips'
+    BISCUIT = 'Biscuit', 'Biscuit'
+    MAGGI_SNACKS = 'Maggi and Snacks', 'Maggi and Snacks'
+    PREPARED_FOOD = 'Prepared Food', 'Prepared Food'
+    CHAI = 'Chai', 'Chai'
+    OTHERS = 'Others', 'Others'
+
+
+class ProductUnit(models.TextChoices):
+    PC = 'pc', 'Piece'
+    PACK = 'pack', 'Pack'
+    KG = 'kg', 'Kilogram'
+    LTR = 'ltr', 'Litre'
+
 
 class Category(ShopScopedModel):
     name = models.CharField(max_length=100)
@@ -24,30 +43,60 @@ class Item(ShopScopedModel):
         blank=True,
         related_name='items'
     )
+    category_name = models.CharField(
+        max_length=50,
+        choices=ProductCategory.choices,
+        default=ProductCategory.OTHERS
+    )
     name = models.CharField(max_length=150)
+    name_en = models.CharField(max_length=150, blank=True, default='')
+    name_hi = models.CharField(max_length=150, blank=True, default='')
+    brand = models.CharField(max_length=100, blank=True, default='')
+    variant_flavor = models.CharField(max_length=100, blank=True, default='')
+    pack_size = models.CharField(max_length=50, blank=True, default='')
     barcode = models.CharField(max_length=64, blank=True, db_index=True)
     selling_price_paise = models.BigIntegerField()
     cost_price_paise = models.BigIntegerField(default=0)
+    mrp_paise = models.BigIntegerField(null=True, blank=True)
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
+    hsn_code = models.CharField(max_length=20, blank=True, default='')
     is_active = models.BooleanField(default=True)
     is_quick_add = models.BooleanField(default=False)
     quick_add_order = models.PositiveIntegerField(default=0)
     low_stock_threshold = models.IntegerField(default=5)
-    unit = models.CharField(max_length=20, default='PCS')
+    unit = models.CharField(max_length=20, default=ProductUnit.PC)
     pieces_per_pack = models.PositiveIntegerField(default=1)
 
     class Meta:
         ordering = ['name']
         unique_together = ('shop', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['shop', 'barcode'],
+                condition=~models.Q(barcode=''),
+                name='unique_shop_item_barcode'
+            )
+        ]
 
     def __str__(self):
-        return f"{self.name} - ₹{self.selling_price_paise / 100:.2f}"
+        display_name = self.name_en or self.name
+        return f"{display_name} - ₹{self.selling_price_paise / 100:.2f}"
+
+    def save(self, *args, **kwargs):
+        if self.name_en and not self.name:
+            self.name = self.name_en
+        elif self.name and not self.name_en:
+            self.name_en = self.name
+        super().save(*args, **kwargs)
 
     def soft_delete(self):
-        from django.utils import timezone
         self.is_active = False
         self.deleted_at = timezone.now()
         self.save(update_fields=['is_active', 'deleted_at'])
+
+    def delete(self, *args, **kwargs):
+        self.soft_delete()
+        return (1, {self._meta.label: 1})
 
 
 class ItemVariant(ShopScopedModel):
@@ -59,15 +108,32 @@ class ItemVariant(ShopScopedModel):
     name = models.CharField(max_length=100)
     selling_price_paise = models.BigIntegerField(null=True, blank=True)
     cost_price_paise = models.BigIntegerField(null=True, blank=True)
+    mrp_paise = models.BigIntegerField(null=True, blank=True)
     barcode = models.CharField(max_length=64, blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['name']
         unique_together = ('item', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['shop', 'barcode'],
+                condition=~models.Q(barcode=''),
+                name='unique_shop_variant_barcode'
+            )
+        ]
 
     def __str__(self):
         return f"{self.item.name} - {self.name}"
+
+    def soft_delete(self):
+        self.is_active = False
+        self.deleted_at = timezone.now()
+        self.save(update_fields=['is_active', 'deleted_at'])
+
+    def delete(self, *args, **kwargs):
+        self.soft_delete()
+        return (1, {self._meta.label: 1})
 
     @property
     def effective_selling_price_paise(self):
@@ -80,6 +146,49 @@ class ItemVariant(ShopScopedModel):
         if self.cost_price_paise is not None:
             return self.cost_price_paise
         return self.item.cost_price_paise
+
+
+class ProductPriceHistory(UUIDModel, TimeStampedModel):
+    """
+    Tracks every price mutation on products or variants with date, old/new price, and modifying user.
+    PROD-05.
+    """
+    shop = models.ForeignKey(
+        'shops.Shop',
+        on_delete=models.CASCADE,
+        related_name='price_history',
+        db_index=True
+    )
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name='price_history'
+    )
+    variant = models.ForeignKey(
+        ItemVariant,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='price_history'
+    )
+    old_price_paise = models.BigIntegerField()
+    new_price_paise = models.BigIntegerField()
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='item_price_changes'
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        target = f"{self.item.name} ({self.variant.name})" if self.variant else self.item.name
+        return f"{target}: ₹{self.old_price_paise / 100:.2f} -> ₹{self.new_price_paise / 100:.2f}"
+
 
 
 class StockMovementReason(models.TextChoices):

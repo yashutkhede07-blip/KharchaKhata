@@ -1,17 +1,21 @@
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, status, permissions, exceptions
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
-from django.shortcuts import get_object_or_404
+
 from shops.models import Shop, ShopMember, Role
-from inventory.models import Category, Item, ItemVariant, StockLedgerEntry
+from inventory.models import Category, Item, ItemVariant, StockLedgerEntry, ProductPriceHistory, StockMovementReason
 from inventory.serializers import (
     CategorySerializer, ItemSerializer, ItemVariantSerializer,
-    StockLedgerEntrySerializer, StockAdjustmentSerializer
+    StockLedgerEntrySerializer, StockAdjustmentSerializer, ProductPriceHistorySerializer
 )
 from inventory.services import StockService
 from inventory.reports import InventoryReportService
 from inventory.permissions import IsInventoryManagerOrOwner
+from inventory.import_service import ProductImportParser
+
 
 class ShopContextMixin:
     def get_shop(self):
@@ -19,7 +23,6 @@ class ShopContextMixin:
         if not shop_id and hasattr(self, 'kwargs') and 'shop_id' in self.kwargs:
             shop_id = self.kwargs['shop_id']
         if not shop_id:
-            # Fallback to first shop the user owns or belongs to
             member = ShopMember.objects.filter(user=self.request.user).first()
             if member:
                 return member.shop
@@ -27,7 +30,9 @@ class ShopContextMixin:
         return get_object_or_404(Shop, id=shop_id)
 
     def check_manager_or_owner(self, shop):
-        if shop.owner == self.request.user:
+        if not self.request.user.is_authenticated:
+            return False
+        if shop.owner == self.request.user or self.request.user.is_staff or self.request.user.is_superuser:
             return True
         return ShopMember.objects.filter(
             shop=shop,
@@ -78,9 +83,19 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
         if category_id:
             qs = qs.filter(category_id=category_id)
 
+        category_name = self.request.query_params.get('category_name')
+        if category_name:
+            qs = qs.filter(category_name__iexact=category_name)
+
         search = self.request.query_params.get('search')
         if search:
-            qs = qs.filter(name__icontains=search)
+            from django.db.models import Q
+            qs = qs.filter(
+                Q(name__icontains=search) |
+                Q(name_en__icontains=search) |
+                Q(name_hi__icontains=search) |
+                Q(brand__icontains=search)
+            )
 
         barcode = self.request.query_params.get('barcode')
         if barcode:
@@ -106,12 +121,27 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
         shop = serializer.instance.shop
         if not self.check_manager_or_owner(shop):
             raise exceptions.PermissionDenied("Only managers and owners can update items.")
-        serializer.save()
+
+        old_price = serializer.instance.selling_price_paise
+        item = serializer.save()
+        new_price = item.selling_price_paise
+
+        # Price history logging (PROD-05)
+        if old_price != new_price:
+            ProductPriceHistory.objects.create(
+                shop=shop,
+                item=item,
+                old_price_paise=old_price,
+                new_price_paise=new_price,
+                changed_by=self.request.user if self.request.user.is_authenticated else None,
+                notes=self.request.data.get('price_change_note', 'Price updated via API')
+            )
 
     def perform_destroy(self, instance):
         if not self.check_manager_or_owner(instance.shop):
             raise exceptions.PermissionDenied("Only managers and owners can delete items.")
-        instance.soft_delete()
+        # PROD-06: delete() automatically soft-deactivates if sold
+        instance.delete()
 
     @action(detail=True, methods=['get'])
     def stock(self, request, pk=None):
@@ -120,6 +150,32 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
         current_stock = StockService.get_current_stock(item.id, variant_id=variant_id)
         return Response({'item_id': item.id, 'current_stock': current_stock})
 
+    @action(detail=True, methods=['get'], url_path='price-history')
+    def price_history(self, request, pk=None):
+        item = self.get_object()
+        history = ProductPriceHistory.objects.filter(item=item).order_by('-created_at')
+        serializer = ProductPriceHistorySerializer(history, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['post'], url_path='reorder-quick-items')
+    def reorder_quick_items(self, request):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            raise exceptions.PermissionDenied("Only managers and owners can reorder quick items.")
+
+        items_data = request.data.get('items', [])
+        with transaction.atomic():
+            for entry in items_data:
+                item_id = entry.get('id')
+                order = entry.get('order', 0)
+                Item.objects.filter(id=item_id, shop=shop).update(
+                    is_quick_add=True,
+                    quick_add_order=order
+                )
+
+        quick_items = Item.objects.filter(shop=shop, is_quick_add=True).order_by('quick_add_order', 'name')
+        return Response(ItemSerializer(quick_items, many=True).data)
+
 
 class ItemVariantViewSet(ShopContextMixin, viewsets.ModelViewSet):
     serializer_class = ItemVariantSerializer
@@ -127,7 +183,12 @@ class ItemVariantViewSet(ShopContextMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         item_id = self.kwargs.get('item_pk')
-        return ItemVariant.objects.filter(item_id=item_id)
+        if item_id:
+            return ItemVariant.objects.filter(item_id=item_id)
+        shop = self.get_shop()
+        if not shop:
+            return ItemVariant.objects.none()
+        return ItemVariant.objects.filter(shop=shop)
 
     def perform_create(self, serializer):
         item = get_object_or_404(Item, id=self.kwargs.get('item_pk'))
@@ -138,12 +199,110 @@ class ItemVariantViewSet(ShopContextMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         if not self.check_manager_or_owner(serializer.instance.shop):
             raise exceptions.PermissionDenied("Only managers and owners can update variants.")
-        serializer.save()
+
+        old_price = serializer.instance.selling_price_paise
+        variant = serializer.save()
+        new_price = variant.selling_price_paise
+
+        if old_price != new_price and new_price is not None:
+            ProductPriceHistory.objects.create(
+                shop=variant.shop,
+                item=variant.item,
+                variant=variant,
+                old_price_paise=old_price or variant.item.selling_price_paise,
+                new_price_paise=new_price,
+                changed_by=self.request.user if self.request.user.is_authenticated else None,
+                notes=self.request.data.get('price_change_note', 'Variant price updated')
+            )
 
     def perform_destroy(self, instance):
         if not self.check_manager_or_owner(instance.shop):
             raise exceptions.PermissionDenied("Only managers and owners can delete variants.")
         instance.delete()
+
+
+class BulkItemImportPreviewView(ShopContextMixin, APIView):
+    """
+    Step 1 of Bulk Import: Parse file, validate row-by-row, return error preview.
+    Zero DB mutations. PROD-04.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            return Response({"detail": "Only managers and owners can import products."}, status=status.HTTP_403_FORBIDDEN)
+
+        file_obj = request.FILES.get('file')
+        if not file_obj:
+            return Response({"detail": "No file uploaded. Please upload a .xlsx or .csv file."}, status=status.HTTP_400_BAD_REQUEST)
+
+        result = ProductImportParser.parse(file_obj, shop=shop)
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class BulkItemImportCommitView(ShopContextMixin, APIView):
+    """
+    Step 2 of Bulk Import: Owner explicitly confirms validated rows.
+    Atomic batch insert. PROD-04.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            return Response({"detail": "Only shop owners can confirm bulk imports."}, status=status.HTTP_403_FORBIDDEN)
+
+        items_data = request.data.get('items', [])
+        if not items_data:
+            return Response({"detail": "No items provided for commit."}, status=status.HTTP_400_BAD_REQUEST)
+
+        created_count = 0
+        stock_entries_count = 0
+
+        with transaction.atomic():
+            for row in items_data:
+                name = row.get('name') or row.get('name_en')
+                if not name:
+                    continue
+
+                item = Item.objects.create(
+                    shop=shop,
+                    name=name,
+                    name_en=row.get('name_en', name),
+                    name_hi=row.get('name_hi', ''),
+                    category_name=row.get('category_name', 'Others'),
+                    brand=row.get('brand', ''),
+                    variant_flavor=row.get('variant_flavor', ''),
+                    pack_size=row.get('pack_size', ''),
+                    unit=row.get('unit', 'pc'),
+                    selling_price_paise=row.get('selling_price_paise', 0),
+                    cost_price_paise=row.get('cost_price_paise', 0),
+                    mrp_paise=row.get('mrp_paise'),
+                    barcode=row.get('barcode', ''),
+                    hsn_code=row.get('hsn_code', ''),
+                    is_active=True,
+                )
+                created_count += 1
+
+                initial_stock = row.get('initial_stock', 0)
+                if initial_stock and initial_stock > 0:
+                    StockLedgerEntry.objects.create(
+                        shop=shop,
+                        item=item,
+                        quantity_delta=initial_stock,
+                        reason=StockMovementReason.INITIAL_STOCK,
+                        unit_cost_paise=row.get('cost_price_paise', 0),
+                        notes='Opening stock from bulk import',
+                        created_by=request.user
+                    )
+                    stock_entries_count += 1
+
+        return Response({
+            "detail": f"Successfully imported {created_count} products with {stock_entries_count} initial stock entries.",
+            "created_count": created_count,
+            "stock_entries_count": stock_entries_count,
+        }, status=status.HTTP_201_CREATED)
 
 
 class StockAdjustmentView(ShopContextMixin, APIView):
