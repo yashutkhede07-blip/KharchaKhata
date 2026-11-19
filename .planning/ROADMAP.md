@@ -25,9 +25,9 @@
 
 | # | Phase | Goal | Requirements | Status |
 |---|-------|------|--------------|--------|
-| 9 | Product Master & Bulk Import | Expanded dual-language products, variants, quick-item grid, bulk Excel/CSV import, price history & soft-deactivation | PROD-01–06 | ⏳ Ready |
-| 10 | Phone Number System & E.164 Identity | Universal E.164 phone numbers (+91), 10-digit validation [6-9], duplicate auto-open, sub-2s search, role masking & hardened OTP | PHON-01–07 | ⏳ Queued |
-| 11 | POS Operations & Bill Lifecycle | Bill park/hold & resume, per-line discounts with cashier caps, same-day bill cancel with PIN, bill reprint & resend audit | POS-01–04 | ⏳ Queued |
+| 9 | Product Master & Bulk Import | Expanded dual-language products, variants, quick-item grid, bulk Excel/CSV import, price history & soft-deactivation | PROD-01–06 | ✅ Complete |
+| 10 | Phone Number System & E.164 Identity | Universal E.164 phone numbers (+91), 10-digit validation [6-9], duplicate auto-open, sub-2s search, role masking & hardened OTP | PHON-01–07 | ✅ Complete |
+| 11 | POS Operations & Bill Lifecycle | Bill park/hold & resume, per-line discounts with cashier caps, same-day bill cancel with PIN, bill reprint & resend audit | POS-01–04 | ⏳ Ready |
 | 12 | Credit Notes, Returns & Udhaar Allocation | Returns creating credit notes with stock restoration, udhaar credit limit enforcement with owner override, FIFO partial payment allocation | RETN-01, UDHR-01–02 | ⏳ Queued |
 | 13 | Stock Audit, Shift Handover & Offline Conflicts | Stock adjustments with reason & cashier approval, physical stock count variance screen, shift handover dual-cash count, 2-device offline stock conflicts | STCK-06–07, SHFT-01, SYNC-11 | ⏳ Queued |
 | 14 | Expenses, Audit Trail & Verification | Shop expense tracking feeding P&L reports, comprehensive immutable audit trail (discounts/prices/returns/cancels/stock/logins), end-to-end test suite | EXPN-01, AUDT-05, TEST-01 | ⏳ Queued |
@@ -56,9 +56,9 @@
 
 ---
 
-### Phase 10: Phone Number System & E.164 Identity
+### Phase 10: Phone Number System & E.164 Identity (Completed ✅)
 **Goal:** Standardize all telephone numbers to E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login with 10-digit validation [6-9], duplicate auto-open flow, sub-2s search across name/phone/last-4-digits, role-based masking (cashiers see `******1234`), PII masking in logs, wa.me links, and hardened OTP policy (5-min expiry, max 3 attempts, 15-min lock).  
-**Order:** 2nd in delivery  
+**Order:** 2nd in delivery — Status: Complete ✅ (All 7 requirements verified)  
 **Requirements:** PHON-01, PHON-02, PHON-03, PHON-04, PHON-05, PHON-06, PHON-07  
 **Success Criteria:**
 1. Phone numbers across User, Customer, and Supplier models stored in E.164 format (`+91XXXXXXXXXX`); UI accepts 10 digits and auto-prepends `+91`.

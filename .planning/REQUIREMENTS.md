@@ -79,13 +79,13 @@
 - [x] **PROD-06**: Product deactivation policy: products are never hard-deleted; once sold, they can only be deactivated.
 
 ### 2. Phone Numbers & Identity
-- [ ] **PHON-01**: Store all phone numbers in standard E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login. Client inputs 10 digits and +91 is added automatically.
-- [ ] **PHON-02**: Client and server validation ensuring exactly 10 digits with first digit between 6 and 9.
-- [ ] **PHON-03**: Unique customer phone per shop; entering an existing phone automatically opens the existing customer profile instead of duplicating.
-- [ ] **PHON-04**: Customer search by full phone, last 4 digits, or name with results returning in under 2 seconds.
-- [ ] **PHON-05**: Role-based phone visibility: cashiers see only masked phone (`******1234`), owner sees full number. Phones are masked in application logs.
-- [ ] **PHON-06**: WhatsApp reminder and bill links use `wa.me` links constructed from the stored E.164 phone number.
-- [ ] **PHON-07**: OTP policy: OTP expires in 5 minutes, allows max 3 attempts, followed by a 15-minute lockout.
+- [x] **PHON-01**: Store all phone numbers in standard E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login. Client inputs 10 digits and +91 is added automatically.
+- [x] **PHON-02**: Client and server validation ensuring exactly 10 digits with first digit between 6 and 9.
+- [x] **PHON-03**: Unique customer phone per shop; entering an existing phone automatically opens the existing customer profile instead of duplicating.
+- [x] **PHON-04**: Customer search by full phone, last 4 digits, or name with results returning in under 2 seconds.
+- [x] **PHON-05**: Role-based phone visibility: cashiers see only masked phone (`******1234`), owner sees full number. Phones are masked in application logs.
+- [x] **PHON-06**: WhatsApp reminder and bill links use `wa.me` links constructed from the stored E.164 phone number.
+- [x] **PHON-07**: OTP policy: OTP expires in 5 minutes, allows max 3 attempts, followed by a 15-minute lockout.
 
 ### 3. POS Operations & Bill Lifecycle
 - [ ] **POS-01**: Hold bill: cashier can park an unfinished bill with custom name/number and resume it later.
