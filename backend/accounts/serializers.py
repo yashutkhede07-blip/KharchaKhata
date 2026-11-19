@@ -1,22 +1,26 @@
 import re
 from rest_framework import serializers
 from accounts.models import User, OTP, ActiveSession
+from common.phone import normalize_e164_indian_phone
 
-INDIAN_PHONE_REGEX = re.compile(r'^[6-9]\d{9}$')
 
 def clean_phone_number(phone: str) -> str:
-    cleaned = re.sub(r'[\s\-\(\)\+]', '', str(phone).strip())
-    if cleaned.startswith('91') and len(cleaned) == 12:
-        cleaned = cleaned[2:]
-    if not INDIAN_PHONE_REGEX.match(cleaned):
-        raise serializers.ValidationError('Phone number must be a valid 10-digit Indian mobile number.')
-    return cleaned
+    """
+    Validate and normalize a raw phone input to E.164 (+91XXXXXXXXXX).
+    Raises serializers.ValidationError if the number is invalid.
+    """
+    try:
+        return normalize_e164_indian_phone(phone)
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc)) from exc
+
 
 class SendOTPSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=15)
 
     def validate_phone(self, value):
         return clean_phone_number(value)
+
 
 class VerifyOTPSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=15)
@@ -27,11 +31,13 @@ class VerifyOTPSerializer(serializers.Serializer):
     def validate_phone(self, value):
         return clean_phone_number(value)
 
+
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'phone', 'full_name', 'is_active', 'created_at')
         read_only_fields = ('id', 'created_at')
+
 
 class ActiveSessionSerializer(serializers.ModelSerializer):
     class Meta:

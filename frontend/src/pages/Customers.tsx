@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   MessageCircle, Plus, Search, ArrowDownLeft,
-  ArrowUpRight, X, Users
+  ArrowUpRight, X, Users, EyeOff
 } from 'lucide-react';
 
 interface Customer {
   id: string;
   name: string;
   phone: string;
+  is_phone_masked?: boolean;
+  wa_me_url?: string | null;
   due: number;
   lastEntry: string;
   notes?: string;
@@ -152,7 +154,7 @@ export const Customers: React.FC = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by customer name, mobile number or note..."
+    placeholder="Search by name, phone, or last 4 digits..."
             className="w-full h-11 pl-10 pr-4 border border-border rounded-xl bg-surface text-foreground font-medium outline-none focus:ring-2 focus:ring-foreground/20"
           />
         </div>
@@ -201,7 +203,12 @@ export const Customers: React.FC = () => {
                   )}
                 </div>
                 <div className="text-xs text-muted flex items-center space-x-2">
-                  <span>📱 {c.phone}</span>
+                  <span>
+                    {c.is_phone_masked
+                      ? <span className="flex items-center space-x-1"><EyeOff className="w-3 h-3 inline" /><span className="font-mono">{c.phone}</span></span>
+                      : <span>📱 {c.phone}</span>
+                    }
+                  </span>
                   <span>•</span>
                   <span>Last active: {c.lastEntry}</span>
                   {c.notes && <span className="hidden sm:inline">• {c.notes}</span>}
@@ -247,9 +254,9 @@ export const Customers: React.FC = () => {
                   </button>
 
                   {/* WhatsApp Reminder */}
-                  {c.due > 0 && (
+                  {c.due > 0 && c.phone && !c.is_phone_masked && (
                     <a
-                      href={`https://wa.me/91${c.phone}?text=Namaste%20${encodeURIComponent(c.name)},%20Sharma%20Kirana%20se%20aapka%20baki%20Rs%20${c.due.toFixed(2)}%20hai.%20Kripya%20bhugtan%20karein.%20Dhanyawad!`}
+                      href={c.wa_me_url || `https://wa.me/91${c.phone.replace(/\D/g, '')}?text=Namaste%20${encodeURIComponent(c.name)},%20aapka%20baki%20Rs%20${c.due.toFixed(2)}%20hai.%20Kripya%20bhugtan%20karein.%20Dhanyawad!`}
                       target="_blank"
                       rel="noreferrer"
                       className="p-2.5 rounded-xl border border-border bg-background hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-600 transition-colors shadow-2xs cursor-pointer"
@@ -371,14 +378,18 @@ export const Customers: React.FC = () => {
 
               <div>
                 <label className="text-xs font-bold text-muted block mb-1">Mobile Phone (for WhatsApp)</label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="10-digit mobile number"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  className="w-full h-11 px-3 border border-border rounded-xl text-sm bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20 font-mono"
-                />
+                <div className="relative">
+                  <span className="absolute left-3 top-3 text-xs font-bold text-muted font-mono">+91</span>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-digit mobile number"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    className="w-full h-11 pl-11 pr-3 border border-border rounded-xl text-sm bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20 font-mono"
+                  />
+                </div>
+                <p className="text-[10px] text-muted mt-1">Enter 10-digit number starting with 6, 7, 8, or 9</p>
               </div>
 
               <div>

@@ -5,13 +5,20 @@ from common.models import ShopScopedModel, UUIDModel, TimeStampedModel, SoftDele
 
 class Customer(ShopScopedModel):
     name = models.CharField(max_length=150)
-    phone = models.CharField(max_length=15, blank=True)
+    phone = models.CharField(max_length=20, blank=True, db_index=True)
     notes = models.TextField(blank=True)
     credit_limit_paise = models.BigIntegerField(default=0)  # 0 = unlimited
 
     class Meta:
         ordering = ['name']
         unique_together = ('shop', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['shop', 'phone'],
+                condition=~models.Q(phone=''),
+                name='unique_shop_customer_phone'
+            )
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.phone or 'No phone'})"
@@ -81,7 +88,7 @@ class CustomerLedgerEntry(UUIDModel, TimeStampedModel):
 
 class Supplier(ShopScopedModel):
     name = models.CharField(max_length=150)
-    phone = models.CharField(max_length=15, blank=True)
+    phone = models.CharField(max_length=20, blank=True, db_index=True)
     address = models.TextField(blank=True)
     gstin = models.CharField(max_length=20, blank=True)
 

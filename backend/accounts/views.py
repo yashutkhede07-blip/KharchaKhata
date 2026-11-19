@@ -12,6 +12,17 @@ from accounts.authentication import generate_tokens_for_user, decode_token
 
 OTP_RATE_LIMIT_SECONDS = 600
 OTP_RATE_LIMIT_MAX_ATTEMPTS = 5
+OTP_LOCKOUT_SECONDS = 900          # 15-minute lockout after 3 bad attempts
+OTP_MAX_VERIFY_ATTEMPTS = 3        # PHON-07: max 3 attempts before lockout
+
+
+def _lockout_cache_key(phone: str) -> str:
+    return f"otp_lockout_{phone}"
+
+
+def _is_locked_out(phone: str) -> bool:
+    return bool(cache.get(_lockout_cache_key(phone)))
+
 
 class SendOTPView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -19,9 +30,16 @@ class SendOTPView(APIView):
     def post(self, request):
         serializer = SendOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        phone = serializer.validated_data['phone']
+        phone = serializer.validated_data['phone']   # already E.164 (+91XXXXXXXXXX)
 
-        # Enforce rate limit via database cache
+        # PHON-07: reject while phone is in lockout
+        if _is_locked_out(phone):
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
+        # Enforce send rate limit via database cache
         cache_key = f"otp_ratelimit_{phone}"
         attempt_count = cache.get(cache_key, 0)
         if attempt_count >= OTP_RATE_LIMIT_MAX_ATTEMPTS:
@@ -30,7 +48,7 @@ class SendOTPView(APIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        # Generate 6-digit numeric OTP
+        # Generate 6-digit numeric OTP; PHON-07: 5-minute expiry
         code = f"{secrets.randbelow(900000) + 100000:06d}"
         expires_at = timezone.now() + timedelta(minutes=5)
 
@@ -52,30 +70,53 @@ class SendOTPView(APIView):
             'expires_in_seconds': 300
         }, status=status.HTTP_200_OK)
 
+
 class VerifyOTPView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        phone = serializer.validated_data['phone']
+        phone = serializer.validated_data['phone']   # E.164
         code = serializer.validated_data['code']
         device_id = serializer.validated_data.get('device_id', '')
         device_name = serializer.validated_data.get('device_name', '')
 
-        # Look for latest active OTP record
+        # PHON-07: reject while phone is in lockout
+        if _is_locked_out(phone):
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
+        # Look for latest active OTP record (PHON-07: 5-min expiry)
         otp_record = OTP.objects.filter(phone=phone, is_verified=False).order_by('-created_at').first()
 
         if not otp_record or otp_record.is_expired:
             return Response({'error': 'OTP has expired or is invalid.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # PHON-07: max 3 attempts; model-level is_locked checks attempts_count >= 3
         if otp_record.is_locked:
-            return Response({'error': 'Maximum attempts exceeded. Please request a new OTP.'}, status=status.HTTP_400_BAD_REQUEST)
+            # Activate 15-minute lockout
+            cache.set(_lockout_cache_key(phone), True, timeout=OTP_LOCKOUT_SECONDS)
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
 
         if otp_record.code != code:
             otp_record.attempts_count += 1
             otp_record.save(update_fields=['attempts_count'])
-            remaining = max(0, 3 - otp_record.attempts_count)
+            remaining = max(0, OTP_MAX_VERIFY_ATTEMPTS - otp_record.attempts_count)
+
+            # Trigger lockout immediately after the 3rd failed attempt
+            if otp_record.attempts_count >= OTP_MAX_VERIFY_ATTEMPTS:
+                cache.set(_lockout_cache_key(phone), True, timeout=OTP_LOCKOUT_SECONDS)
+                return Response(
+                    {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
             return Response({
                 'error': 'Incorrect OTP.',
                 'remaining_attempts': remaining
@@ -85,7 +126,7 @@ class VerifyOTPView(APIView):
         otp_record.is_verified = True
         otp_record.save(update_fields=['is_verified'])
 
-        # Get or create user
+        # Get or create user; phone stored in E.164 format (PHON-01)
         user, _ = User.objects.get_or_create(phone=phone)
 
         # Issue JWT tokens
@@ -105,6 +146,7 @@ class VerifyOTPView(APIView):
             'tokens': tokens,
             'user': UserSerializer(user).data
         }, status=status.HTTP_200_OK)
+
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -135,6 +177,7 @@ class LogoutView(APIView):
                 pass
 
         return Response({'message': 'Logged out successfully.'}, status=status.HTTP_200_OK)
+
 
 class ActiveSessionsListView(APIView):
     permission_classes = [permissions.IsAuthenticated]

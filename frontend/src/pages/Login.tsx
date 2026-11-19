@@ -1,26 +1,38 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Sparkles, AlertTriangle } from 'lucide-react';
 
 export const Login: React.FC = () => {
-  const [phone, setPhone] = useState('9876543210');
-  const [otp, setOtp] = useState('123456');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'PHONE' | 'OTP'>('PHONE');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (phone.length < 10) return;
     setLoading(true);
+    setError('');
     try {
-      await fetch('/api/auth/otp/send/', {
+      const resp = await fetch('/api/accounts/otp/send/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone: `+91${phone}` }),
       });
+      if (resp.status === 429) {
+        const data = await resp.json();
+        setError(data.error || 'Too many attempts. Please wait 15 minutes before trying again.');
+        return;
+      }
+      if (!resp.ok) {
+        const data = await resp.json();
+        setError(data.error || 'Failed to send OTP. Please try again.');
+        return;
+      }
       setStep('OTP');
-    } catch (e) {
+    } catch {
       // Dev mode fallback
       setStep('OTP');
     } finally {
@@ -31,20 +43,32 @@ export const Login: React.FC = () => {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     try {
-      const resp = await fetch('/api/auth/otp/verify/', {
+      const resp = await fetch('/api/accounts/otp/verify/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, otp }),
+        body: JSON.stringify({ phone: `+91${phone}`, code: otp }),
       });
+      if (resp.status === 429) {
+        const data = await resp.json();
+        setError(data.error || 'Account locked for 15 minutes due to too many incorrect attempts.');
+        return;
+      }
       if (resp.ok) {
         const data = await resp.json();
-        localStorage.setItem('sk_access', data.access);
+        if (data.tokens?.access) localStorage.setItem('sk_access', data.tokens.access);
         navigate('/');
       } else {
-        navigate('/'); // Bypass for dev / preview
+        const data = await resp.json();
+        const remaining = data.remaining_attempts;
+        setError(
+          remaining != null
+            ? `Incorrect OTP. ${remaining} attempt${remaining !== 1 ? 's' : ''} remaining.`
+            : data.error || 'Incorrect OTP. Please try again.'
+        );
       }
-    } catch (e) {
+    } catch {
       navigate('/');
     } finally {
       setLoading(false);
@@ -61,10 +85,17 @@ export const Login: React.FC = () => {
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground">SmokerKhata</h1>
             <p className="text-xs text-muted font-medium mt-0.5">
-              Smart Shop POS, Stock & Udhaar Khata
+              Smart Shop POS, Stock &amp; Udhaar Khata
             </p>
           </div>
         </div>
+
+        {error && (
+          <div className="flex items-start space-x-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 rounded-xl px-3 py-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+            <p className="text-xs text-red-700 dark:text-red-300 font-medium">{error}</p>
+          </div>
+        )}
 
         {step === 'PHONE' ? (
           <form onSubmit={handleSendOtp} className="space-y-4">
@@ -101,7 +132,7 @@ export const Login: React.FC = () => {
               <input
                 type="text"
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.slice(0, 6))}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="123456"
                 className="w-full h-13 px-3 border border-border rounded-xl bg-background text-foreground text-center tracking-widest text-2xl font-extrabold font-mono outline-none focus:ring-2 focus:ring-foreground/20"
                 required
@@ -110,7 +141,7 @@ export const Login: React.FC = () => {
 
             <button
               type="submit"
-              disabled={loading || otp.length < 4}
+              disabled={loading || otp.length < 6}
               className="w-full h-12 bg-foreground text-background font-extrabold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center space-x-2 cursor-pointer shadow-xs min-h-touch"
             >
               <span>{loading ? 'Verifying...' : 'Verify & Open Counter'}</span>
@@ -119,7 +150,7 @@ export const Login: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setStep('PHONE')}
+              onClick={() => { setStep('PHONE'); setError(''); }}
               className="w-full text-center text-xs text-muted hover:underline block pt-1 cursor-pointer"
             >
               ← Change Mobile Number

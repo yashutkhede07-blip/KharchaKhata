@@ -34,8 +34,11 @@ def test_shop_creation_and_member_invitation(client):
     )
     assert invite_resp.status_code in [200, 201]
 
-    # Verify Cashier role in shop
+    # Verify Cashier role in shop — phone stored as E.164 after PHON-01 migration
     member = ShopMember.objects.filter(shop_id=shop_id, user__phone=cashier_phone).first()
+    if member is None:
+        # Try E.164 format in case the invite view normalises before storage
+        member = ShopMember.objects.filter(shop_id=shop_id, user__phone=f'+91{cashier_phone}').first()
     assert member is not None
     assert member.role == Role.CASHIER
     assert member.can_view_reports is False

@@ -549,13 +549,16 @@ export const PosBilling: React.FC = () => {
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="h-10 px-3 border border-border rounded-lg bg-background text-xs font-medium outline-none"
                 />
-                <input
-                  type="tel"
-                  placeholder="10-digit Phone"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  className="h-10 px-3 border border-border rounded-lg bg-background text-xs font-medium outline-none"
-                />
+                <div className="relative">
+                  <span className="absolute left-2.5 top-2.5 text-[10px] font-bold text-muted font-mono">+91</span>
+                  <input
+                    type="tel"
+                    placeholder="10-digit Phone"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    className="w-full h-10 pl-8 pr-2 border border-border rounded-lg bg-background text-xs font-mono font-medium outline-none"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -687,7 +690,11 @@ export const PosBilling: React.FC = () => {
 
             <div className="space-y-2 pt-1">
               <a
-                href={`https://wa.me/?text=Namaste!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`}
+                href={
+                  customerPhone
+                    ? `https://wa.me/91${customerPhone.replace(/\D/g, '')}?text=Namaste!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`
+                    : `https://wa.me/?text=Namaste!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`
+                }
                 target="_blank"
                 rel="noreferrer"
                 className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center space-x-2 text-sm transition-colors cursor-pointer"

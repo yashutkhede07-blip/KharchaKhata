@@ -1,6 +1,22 @@
 from rest_framework import serializers
 from billing.models import Bill, BillItem, PaymentMode, BillStatus
 from inventory.models import Item, ItemVariant
+from common.phone import mask_phone, build_wa_me_url
+
+
+def _is_cashier(request, shop):
+    """Return True if the requesting user is a CASHIER for this shop."""
+    if request is None or shop is None:
+        return False
+    try:
+        from shops.models import ShopMember, Role
+        if hasattr(shop, 'owner') and shop.owner == request.user:
+            return False
+        member = ShopMember.objects.filter(shop=shop, user=request.user).first()
+        return member is not None and member.role == Role.CASHIER
+    except Exception:
+        return False
+
 
 class BillItemSerializer(serializers.ModelSerializer):
     class Meta:
@@ -23,6 +39,7 @@ class BillSerializer(serializers.ModelSerializer):
     items = BillItemSerializer(many=True, read_only=True)
     customer_name = serializers.CharField(source='customer.name', read_only=True)
     created_by_phone = serializers.CharField(source='created_by.phone', read_only=True)
+    wa_me_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Bill
@@ -32,9 +49,29 @@ class BillSerializer(serializers.ModelSerializer):
             'tax_paise', 'final_amount_paise', 'payment_mode',
             'cash_amount_paise', 'upi_amount_paise', 'udhaar_amount_paise',
             'status', 'notes', 'created_by', 'created_by_phone',
-            'items', 'created_at', 'updated_at'
+            'items', 'wa_me_url', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_by', 'created_at', 'updated_at']
+
+    def get_wa_me_url(self, obj):
+        """Build wa.me link for bill sharing if customer has a phone."""
+        if not obj.customer or not obj.customer.phone:
+            return None
+        amount_rs = f"{obj.final_amount_paise / 100:.2f}"
+        msg = (
+            f"Namaste {obj.customer.name}, aapka bill #{obj.bill_number} "
+            f"Rs {amount_rs} hai. Dhanyawad! - {obj.shop.name}"
+        )
+        return build_wa_me_url(obj.customer.phone, msg)
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        request = self.context.get('request')
+        # Mask created_by_phone for cashiers (PHON-05)
+        if _is_cashier(request, instance.shop):
+            if representation.get('created_by_phone'):
+                representation['created_by_phone'] = mask_phone(representation['created_by_phone'])
+        return representation
 
 
 class CreateBillInputSerializer(serializers.Serializer):
@@ -68,3 +105,4 @@ class CreateBillInputSerializer(serializers.Serializer):
                 raise serializers.ValidationError("Customer is mandatory when Udhaar is included in Split payment.")
 
         return data
+

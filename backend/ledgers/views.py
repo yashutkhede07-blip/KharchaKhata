@@ -8,6 +8,7 @@ from rest_framework import viewsets, status, permissions, exceptions
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from common.phone import normalize_e164_indian_phone
 
 from shops.models import Shop, ShopMember, Role
 from ledgers.models import (
@@ -54,7 +55,12 @@ class CustomerViewSet(ShopContextMixin, viewsets.ModelViewSet):
         qs = Customer.objects.filter(shop=shop)
         search = self.request.query_params.get('search')
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(phone__icontains=search))
+            # Support search by name, full phone, or last-4 digits (PHON-04)
+            qs = qs.filter(
+                Q(name__icontains=search) |
+                Q(phone__icontains=search) |
+                Q(phone__endswith=search)
+            )
 
         ordering = self.request.query_params.get('ordering')
         if ordering in ['balance', '-balance']:
@@ -71,6 +77,29 @@ class CustomerViewSet(ShopContextMixin, viewsets.ModelViewSet):
                 qs = qs.order_by('calculated_balance', 'name')
 
         return qs
+
+    def create(self, request, *args, **kwargs):
+        """
+        Override create to handle duplicate phone auto-open (PHON-02).
+        If a customer with the same (shop, phone) already exists, return
+        HTTP 200 with the existing customer instead of a 409 conflict.
+        """
+        shop = self.get_shop()
+        phone_raw = request.data.get('phone', '').strip()
+        if phone_raw:
+            try:
+                e164_phone = normalize_e164_indian_phone(phone_raw)
+                existing = Customer.objects.filter(shop=shop, phone=e164_phone).first()
+                if existing:
+                    serializer = self.get_serializer(existing)
+                    return Response(
+                        {**serializer.data, '_duplicate': True},
+                        status=status.HTTP_200_OK
+                    )
+            except ValueError:
+                pass  # Let the serializer validator produce the proper error
+
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         shop = self.get_shop()
@@ -105,17 +134,16 @@ class CustomerViewSet(ShopContextMixin, viewsets.ModelViewSet):
         if not customer.phone:
             return Response({'error': 'Customer has no phone number on record.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        phone = customer.phone.strip().replace('+', '').replace('-', '')
-        if len(phone) == 10:
-            phone = f"91{phone}"
-
+        from common.phone import build_wa_me_url
         amount_rs = f"{balance / 100:.2f}"
-        msg = f"Namaste {customer.name}, aapka {customer.shop.name} par kul baki Rs {amount_rs} hai. Kripya bhugtan karein. Dhanyawad!"
-        encoded_msg = urllib.parse.quote(msg)
-        wa_url = f"https://wa.me/{phone}?text={encoded_msg}"
+        msg = (
+            f"Namaste {customer.name}, aapka {customer.shop.name} par kul baki "
+            f"Rs {amount_rs} hai. Kripya bhugtan karein. Dhanyawad!"
+        )
+        wa_url = build_wa_me_url(customer.phone, msg)
 
         return Response({
-            'phone': phone,
+            'phone': customer.phone,
             'balance_paise': balance,
             'message': msg,
             'whatsapp_url': wa_url
