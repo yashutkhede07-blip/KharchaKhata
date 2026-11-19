@@ -71,12 +71,12 @@
 ## Milestone 2: Retail Operations & Inventory Integrity (v1.1) — 🚀 ACTIVE
 
 ### 1. Products (Expanded Module)
-- [ ] **PROD-01**: Product model has name (English and Hindi), category (Cigarette, Cold Drink, Chips, Biscuit, Maggi and Snacks, Prepared Food, Chai, Others), brand, variant or flavor, pack size, unit (`pc`, `pack`, `kg`, `ltr`), selling price, cost price, MRP, optional barcode (unique per shop), GST category (HSN optional), and active flag.
-- [ ] **PROD-02**: Parent-child product variants: parent product has child variants (e.g. Maggi masala, Maggi chicken) where each variant maintains its own independent price, cost, barcode, and stock.
-- [ ] **PROD-03**: Quick-item flag: products marked as quick items appear on the POS grid, and shop owner can reorder the grid display sequence.
-- [ ] **PROD-04**: Bulk import from Excel or CSV with pre-save row-by-row error preview; nothing is committed until owner confirms.
-- [ ] **PROD-05**: Price history logging: every price change logs timestamp, old price, new price, and modifying user. Past bills retain original selling price.
-- [ ] **PROD-06**: Product deactivation policy: products are never hard-deleted; once sold, they can only be deactivated.
+- [x] **PROD-01**: Product model has name (English and Hindi), category (Cigarette, Cold Drink, Chips, Biscuit, Maggi and Snacks, Prepared Food, Chai, Others), brand, variant or flavor, pack size, unit (`pc`, `pack`, `kg`, `ltr`), selling price, cost price, MRP, optional barcode (unique per shop), GST category (HSN optional), and active flag.
+- [x] **PROD-02**: Parent-child product variants: parent product has child variants (e.g. Maggi masala, Maggi chicken) where each variant maintains its own independent price, cost, barcode, and stock.
+- [x] **PROD-03**: Quick-item flag: products marked as quick items appear on the POS grid, and shop owner can reorder the grid display sequence.
+- [x] **PROD-04**: Bulk import from Excel or CSV with pre-save row-by-row error preview; nothing is committed until owner confirms.
+- [x] **PROD-05**: Price history logging: every price change logs timestamp, old price, new price, and modifying user. Past bills retain original selling price.
+- [x] **PROD-06**: Product deactivation policy: products are never hard-deleted; once sold, they can only be deactivated.
 
 ### 2. Phone Numbers & Identity
 - [ ] **PHON-01**: Store all phone numbers in standard E.164 format (+91XXXXXXXXXX) across customers, suppliers, staff, and auth login. Client inputs 10 digits and +91 is added automatically.
