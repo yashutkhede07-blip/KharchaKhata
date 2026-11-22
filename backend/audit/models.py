@@ -14,6 +14,8 @@ class AuditAction(models.TextChoices):
     BILL_RESENT = 'BILL_RESENT', 'Bill Resent via WhatsApp'
     BILL_HELD = 'BILL_HELD', 'Bill Held'
     BILL_RESUMED = 'BILL_RESUMED', 'Bill Resumed'
+    CREDIT_NOTE_ISSUED = 'CREDIT_NOTE_ISSUED', 'Credit Note Issued'
+    UDHAAR_LIMIT_OVERRIDDEN = 'UDHAAR_LIMIT_OVERRIDDEN', 'Udhaar Limit Overridden'
 
 
 class AuditLogEntry(UUIDModel, TimeStampedModel):
@@ -36,7 +38,7 @@ class AuditLogEntry(UUIDModel, TimeStampedModel):
     )
     model_name = models.CharField(max_length=100, db_index=True)
     record_id = models.CharField(max_length=100, db_index=True)
-    action = models.CharField(max_length=20, choices=AuditAction.choices)
+    action = models.CharField(max_length=50, choices=AuditAction.choices)
     old_values = models.JSONField(default=dict, blank=True)
     new_values = models.JSONField(default=dict, blank=True)
     notes = models.TextField(blank=True)

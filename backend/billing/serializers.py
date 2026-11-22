@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from billing.models import Bill, BillItem, HeldBill, PaymentMode, BillStatus
+from billing.models import Bill, BillItem, HeldBill, CreditNote, CreditNoteItem, PaymentMode, BillStatus, RefundMode
 from inventory.models import Item, ItemVariant
 from common.phone import mask_phone, build_wa_me_url
 
@@ -139,4 +139,29 @@ class CreateHeldBillInputSerializer(serializers.Serializer):
     customer_id = serializers.UUIDField(required=False, allow_null=True)
     cart_data = serializers.ListField(child=serializers.DictField())
     notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CreditNoteItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CreditNoteItem
+        fields = ['id', 'bill_item', 'item', 'variant', 'item_name', 'quantity', 'unit_price_paise', 'subtotal_paise']
+
+
+class CreditNoteSerializer(serializers.ModelSerializer):
+    items = CreditNoteItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CreditNote
+        fields = [
+            'id', 'shop', 'credit_note_number', 'original_bill', 'customer',
+            'refund_mode', 'total_amount_paise', 'reason', 'created_by', 'created_at', 'items'
+        ]
+        read_only_fields = ['id', 'shop', 'credit_note_number', 'created_by', 'created_at']
+
+
+class CreateCreditNoteInputSerializer(serializers.Serializer):
+    original_bill_id = serializers.UUIDField()
+    refund_mode = serializers.ChoiceField(choices=RefundMode.choices, default=RefundMode.CASH)
+    reason = serializers.CharField(required=False, allow_blank=True, default='')
+    items = serializers.ListField(child=serializers.DictField(), min_length=1)
 

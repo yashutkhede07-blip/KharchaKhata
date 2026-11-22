@@ -1,18 +1,20 @@
 import urllib.parse
 from django.shortcuts import get_object_or_404
+from django.db.models import Sum, Q
 from rest_framework import viewsets, status, permissions, exceptions
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
 
 from shops.models import Shop, ShopMember, Role
-from billing.models import Bill, HeldBill, PaymentMode
+from billing.models import Bill, HeldBill, CreditNote, PaymentMode
 from billing.serializers import (
     BillSerializer, CreateBillInputSerializer, CancelBillInputSerializer,
-    HeldBillSerializer, CreateHeldBillInputSerializer
+    HeldBillSerializer, CreateHeldBillInputSerializer,
+    CreditNoteSerializer, CreateCreditNoteInputSerializer
 )
-from billing.services import BillingService
-from ledgers.models import Customer
+from billing.services import BillingService, CreditNoteService
+from ledgers.models import Customer, CustomerLedgerEntry, CustomerEntryType
 from audit.models import AuditLogEntry, AuditAction
 from common.phone import build_wa_me_url
 
@@ -83,6 +85,33 @@ class BillViewSet(ShopContextMixin, viewsets.ModelViewSet):
                 if not pin_provided or str(pin_provided).strip() != str(expected_pin).strip():
                     raise exceptions.PermissionDenied(
                         f"Discount exceeds cashier maximum limit ({max_pct}% or ₹{max_paise/100:.2f}). Owner PIN required."
+                    )
+
+        # UDHR-01: Check customer udhaar credit limit
+        udhaar_paise = serializer.validated_data.get('udhaar_amount_paise', 0)
+        customer_id = serializer.validated_data.get('customer_id')
+        if udhaar_paise > 0 and customer_id:
+            customer = Customer.objects.filter(id=customer_id, shop=shop).first()
+            if customer and customer.credit_limit_paise > 0:
+                current_balance = (
+                    (CustomerLedgerEntry.objects.filter(customer=customer, entry_type=CustomerEntryType.CREDIT_GIVEN)
+                     .aggregate(total=Sum('amount_paise'))['total'] or 0) -
+                    (CustomerLedgerEntry.objects.filter(customer=customer, entry_type__in=[CustomerEntryType.PAYMENT_RECEIVED, CustomerEntryType.CREDIT_NOTE])
+                     .aggregate(total=Sum('amount_paise'))['total'] or 0)
+                )
+                if current_balance + udhaar_paise > customer.credit_limit_paise:
+                    pin_provided = serializer.validated_data.get('owner_pin') or request.data.get('owner_pin')
+                    expected_pin = shop.owner_pin or '1234'
+                    if not pin_provided or str(pin_provided).strip() != str(expected_pin).strip():
+                        raise exceptions.PermissionDenied(
+                            f"Customer credit limit of ₹{customer.credit_limit_paise/100:.2f} exceeded "
+                            f"(Current: ₹{current_balance/100:.2f}). Owner PIN override required."
+                        )
+                    AuditLogEntry.objects.create(
+                        shop=shop, user=request.user, model_name='Customer',
+                        record_id=str(customer.id), action=AuditAction.UDHAAR_LIMIT_OVERRIDDEN,
+                        new_values={'credit_limit_paise': customer.credit_limit_paise, 'udhaar_paise': udhaar_paise, 'current_balance': current_balance},
+                        notes=f"Owner overrode credit limit for {customer.name}"
                     )
 
         bill, created = BillingService.create_bill_atomic(
@@ -284,4 +313,30 @@ class HeldBillViewSet(ShopContextMixin, viewsets.ModelViewSet):
             'cart_data': cart_data,
             'message': f"Held bill '{label}' resumed successfully."
         }, status=status.HTTP_200_OK)
+
+
+class CreditNoteViewSet(ShopContextMixin, viewsets.ReadOnlyModelViewSet):
+    serializer_class = CreditNoteSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        shop = self.get_shop()
+        if not shop:
+            return CreditNote.objects.none()
+        return CreditNote.objects.filter(shop=shop).prefetch_related('items')
+
+    def create(self, request, *args, **kwargs):
+        shop = self.get_shop()
+        serializer = CreateCreditNoteInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        cn = CreditNoteService.create_credit_note(
+            shop=shop,
+            original_bill_id=d['original_bill_id'],
+            items_data=d['items'],
+            refund_mode=d['refund_mode'],
+            reason=d.get('reason', ''),
+            user=request.user
+        )
+        return Response(CreditNoteSerializer(cn).data, status=status.HTTP_201_CREATED)
 

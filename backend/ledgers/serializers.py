@@ -33,7 +33,7 @@ class CustomerLedgerEntrySerializer(serializers.ModelSerializer):
         model = CustomerLedgerEntry
         fields = [
             'id', 'shop', 'customer', 'entry_type', 'amount_paise',
-            'payment_mode', 'notes', 'reference_id', 'created_by',
+            'payment_mode', 'notes', 'reference_id', 'allocations', 'created_by',
             'created_by_phone', 'created_at'
         ]
         read_only_fields = ['id', 'shop', 'customer', 'created_by', 'created_at']
@@ -66,7 +66,7 @@ class CustomerSerializer(serializers.ModelSerializer):
     def get_balance_paise(self, obj):
         res = obj.ledger_entries.aggregate(
             credits=Sum('amount_paise', filter=Q(entry_type=CustomerEntryType.CREDIT_GIVEN)),
-            payments=Sum('amount_paise', filter=Q(entry_type=CustomerEntryType.PAYMENT_RECEIVED))
+            payments=Sum('amount_paise', filter=Q(entry_type__in=[CustomerEntryType.PAYMENT_RECEIVED, CustomerEntryType.CREDIT_NOTE]))
         )
         credits = res['credits'] or 0
         payments = res['payments'] or 0

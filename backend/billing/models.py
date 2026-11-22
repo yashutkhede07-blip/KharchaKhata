@@ -16,6 +16,11 @@ class BillStatus(models.TextChoices):
     CANCELLED = 'CANCELLED', 'Cancelled'
 
 
+class RefundMode(models.TextChoices):
+    CASH = 'CASH', 'Cash Refund'
+    CUSTOMER_CREDIT = 'CUSTOMER_CREDIT', 'Store Credit / Udhaar Adjustment'
+
+
 class Bill(ShopScopedModel):
     bill_number = models.CharField(max_length=100, db_index=True)
     device_id = models.CharField(max_length=50)
@@ -143,4 +148,81 @@ class HeldBill(UUIDModel, TimeStampedModel):
 
     def __str__(self):
         return f"Held Bill: {self.label} ({self.shop.name})"
+
+
+class CreditNote(ShopScopedModel):
+    """
+    Issued when a customer returns items from a historical completed bill.
+    The original bill is NEVER modified or deleted.
+    """
+    credit_note_number = models.CharField(max_length=100, db_index=True)
+    original_bill = models.ForeignKey(
+        Bill,
+        on_delete=models.PROTECT,
+        related_name='credit_notes'
+    )
+    customer = models.ForeignKey(
+        Customer,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='credit_notes'
+    )
+    refund_mode = models.CharField(
+        max_length=30,
+        choices=RefundMode.choices,
+        default=RefundMode.CASH
+    )
+    total_amount_paise = models.BigIntegerField()
+    reason = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='credit_notes_created'
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+        unique_together = ('shop', 'credit_note_number')
+
+    def __str__(self):
+        return f"{self.credit_note_number} (Bill: {self.original_bill.bill_number}) - ₹{self.total_amount_paise/100:.2f}"
+
+
+class CreditNoteItem(UUIDModel, TimeStampedModel):
+    credit_note = models.ForeignKey(
+        CreditNote,
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    bill_item = models.ForeignKey(
+        BillItem,
+        on_delete=models.PROTECT,
+        related_name='credit_note_items'
+    )
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.PROTECT,
+        related_name='credit_note_items'
+    )
+    variant = models.ForeignKey(
+        ItemVariant,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='credit_note_items'
+    )
+    item_name = models.CharField(max_length=150)
+    quantity = models.PositiveIntegerField()
+    unit_price_paise = models.BigIntegerField()
+    subtotal_paise = models.BigIntegerField()
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.item_name} x {self.quantity} (Return) = ₹{self.subtotal_paise/100:.2f}"
+
 

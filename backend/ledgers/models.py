@@ -27,6 +27,7 @@ class Customer(ShopScopedModel):
 class CustomerEntryType(models.TextChoices):
     CREDIT_GIVEN = 'CREDIT_GIVEN', 'Credit Given (Udhaar)'
     PAYMENT_RECEIVED = 'PAYMENT_RECEIVED', 'Payment Received (Jama)'
+    CREDIT_NOTE = 'CREDIT_NOTE', 'Credit Note (Return)'
 
 
 class PaymentMode(models.TextChoices):
@@ -62,6 +63,7 @@ class CustomerLedgerEntry(UUIDModel, TimeStampedModel):
     )
     notes = models.TextField(blank=True)
     reference_id = models.CharField(max_length=100, blank=True)
+    allocations = models.JSONField(default=list, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

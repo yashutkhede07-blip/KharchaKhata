@@ -1,9 +1,10 @@
 from django.db import transaction
+from django.db.models import Sum, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import exceptions
 
-from billing.models import Bill, BillItem, DeviceSequenceTracker, PaymentMode, BillStatus
+from billing.models import Bill, BillItem, CreditNote, CreditNoteItem, DeviceSequenceTracker, PaymentMode, BillStatus, RefundMode
 from inventory.models import Item, ItemVariant, StockMovementReason
 from inventory.services import StockService
 from ledgers.models import Customer, CustomerLedgerEntry, CustomerEntryType, PaymentMode as LedgerPaymentMode
@@ -275,4 +276,74 @@ class BillingService:
         )
 
         return bill
+
+
+class CreditNoteService:
+    @staticmethod
+    def get_next_credit_note_number(shop):
+        count = CreditNote.objects.filter(shop=shop).count()
+        return f"{shop.prefix}-CN-{count + 1:06d}"
+
+    @staticmethod
+    @transaction.atomic
+    def create_credit_note(shop, original_bill_id, items_data, refund_mode, reason, user):
+        bill = get_object_or_404(Bill.objects.select_for_update(), id=original_bill_id, shop=shop)
+        if bill.status != BillStatus.COMPLETED:
+            raise exceptions.ValidationError("Returns can only be made against completed bills.")
+
+        original_items = {str(bi.id): bi for bi in bill.items.all()}
+        total_paise = 0
+        items_to_create = []
+        for entry in items_data:
+            bill_item_id = str(entry['bill_item_id'])
+            qty = entry['quantity']
+            if bill_item_id not in original_items:
+                raise exceptions.ValidationError(f"BillItem {bill_item_id} does not belong to this bill.")
+            bi = original_items[bill_item_id]
+            if qty > bi.quantity:
+                raise exceptions.ValidationError(f"Return qty {qty} exceeds original qty {bi.quantity} for {bi.item_name}.")
+            subtotal = bi.unit_price_paise * qty
+            total_paise += subtotal
+            items_to_create.append({'bi': bi, 'qty': qty, 'subtotal': subtotal})
+
+        cn_number = CreditNoteService.get_next_credit_note_number(shop)
+        cn = CreditNote.objects.create(
+            shop=shop,
+            credit_note_number=cn_number,
+            original_bill=bill,
+            customer=bill.customer,
+            refund_mode=refund_mode,
+            total_amount_paise=total_paise,
+            reason=reason or '',
+            created_by=user
+        )
+
+        for entry in items_to_create:
+            bi = entry['bi']
+            CreditNoteItem.objects.create(
+                credit_note=cn, bill_item=bi, item=bi.item, variant=bi.variant,
+                item_name=bi.item_name, quantity=entry['qty'],
+                unit_price_paise=bi.unit_price_paise, subtotal_paise=entry['subtotal']
+            )
+            StockService.record_movement(
+                shop=shop, item=bi.item, variant=bi.variant, delta=entry['qty'],
+                reason=StockMovementReason.RETURN, reference_id=cn_number,
+                notes=f"Return via {cn_number}", user=user
+            )
+
+        if refund_mode == RefundMode.CUSTOMER_CREDIT and bill.customer:
+            CustomerLedgerEntry.objects.create(
+                shop=shop, customer=bill.customer,
+                entry_type=CustomerEntryType.CREDIT_NOTE, amount_paise=total_paise,
+                notes=f"Credit note {cn_number} for bill {bill.bill_number}",
+                reference_id=cn_number, created_by=user
+            )
+
+        AuditLogEntry.objects.create(
+            shop=shop, user=user, model_name='CreditNote', record_id=str(cn.id),
+            action=AuditAction.CREDIT_NOTE_ISSUED,
+            new_values={'credit_note_number': cn_number, 'total_paise': total_paise, 'refund_mode': refund_mode},
+            notes=f"Credit note {cn_number} issued for bill {bill.bill_number}"
+        )
+        return cn
 

@@ -20,6 +20,8 @@ from ledgers.serializers import (
     SupplierSerializer, SupplierLedgerEntrySerializer
 )
 from ledgers.permissions import IsLedgerStaffOrManager, IsSupplierManagerOrOwner
+from ledgers.services import FifoAllocationService
+from ledgers.services import FifoAllocationService
 
 class ShopContextMixin:
     def get_shop(self):
@@ -119,12 +121,25 @@ class CustomerViewSet(ShopContextMixin, viewsets.ModelViewSet):
         # POST new ledger entry
         serializer = CustomerLedgerEntrySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # UDHR-02: Pre-compute FIFO allocations so they can be saved atomically on create
+        extra_kwargs = {}
+        entry_type = serializer.validated_data.get('entry_type')
+        if entry_type in [CustomerEntryType.PAYMENT_RECEIVED, CustomerEntryType.CREDIT_NOTE]:
+            extra_kwargs['allocations'] = FifoAllocationService.calculate_fifo_allocations(
+                customer, serializer.validated_data.get('amount_paise', 0)
+            )
         entry = serializer.save(
             shop=customer.shop,
             customer=customer,
-            created_by=request.user
+            created_by=request.user,
+            **extra_kwargs
         )
         return Response(CustomerLedgerEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'], url_path='unpaid-bills')
+    def unpaid_bills(self, request, pk=None):
+        customer = self.get_object()
+        return Response(FifoAllocationService.get_customer_unpaid_bills(customer))
 
     @action(detail=True, methods=['get'], url_path='whatsapp-link')
     def whatsapp_link(self, request, pk=None):

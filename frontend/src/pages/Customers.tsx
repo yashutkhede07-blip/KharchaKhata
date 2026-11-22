@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   MessageCircle, Plus, Search, ArrowDownLeft,
-  ArrowUpRight, X, Users, EyeOff
+  ArrowUpRight, X, Users, EyeOff, FileText
 } from 'lucide-react';
 
 interface Customer {
@@ -12,8 +12,19 @@ interface Customer {
   is_phone_masked?: boolean;
   wa_me_url?: string | null;
   due: number;
+  credit_limit_paise?: number;
   lastEntry: string;
   notes?: string;
+}
+
+interface UnpaidBillRecord {
+  bill_id: string;
+  bill_number: string;
+  total_udhaar_paise: number;
+  paid_paise: number;
+  remaining_paise: number;
+  bill_date: string;
+  status: 'PAID' | 'PARTIAL' | 'UNPAID';
 }
 
 export const Customers: React.FC = () => {
@@ -25,6 +36,27 @@ export const Customers: React.FC = () => {
   const [txnType, setTxnType] = useState<'GAVE' | 'GOT'>('GAVE');
   const [txnAmount, setTxnAmount] = useState('');
   const [txnNote, setTxnNote] = useState('');
+  const [viewUnpaidCustomer, setViewUnpaidCustomer] = useState<Customer | null>(null);
+  const [unpaidBills, setUnpaidBills] = useState<UnpaidBillRecord[]>([]);
+  const [loadingUnpaid, setLoadingUnpaid] = useState(false);
+
+  const handleOpenUnpaidBills = async (cust: Customer) => {
+    setViewUnpaidCustomer(cust);
+    setLoadingUnpaid(true);
+    try {
+      const res = await fetch(`/api/ledgers/customers/${cust.id}/unpaid-bills/`);
+      if (res.ok) {
+        const data = await res.json();
+        setUnpaidBills(data);
+      } else {
+        setUnpaidBills([]);
+      }
+    } catch {
+      setUnpaidBills([]);
+    } finally {
+      setLoadingUnpaid(false);
+    }
+  };
 
   // Add customer form state
   const [newName, setNewName] = useState('');
@@ -210,6 +242,8 @@ export const Customers: React.FC = () => {
                     }
                   </span>
                   <span>•</span>
+                  <span>Limit: {c.credit_limit_paise && c.credit_limit_paise > 0 ? `₹${(c.credit_limit_paise / 100).toFixed(0)}` : 'No Limit'}</span>
+                  <span>•</span>
                   <span>Last active: {c.lastEntry}</span>
                   {c.notes && <span className="hidden sm:inline">• {c.notes}</span>}
                 </div>
@@ -251,6 +285,16 @@ export const Customers: React.FC = () => {
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" />
                     <span>{t('gotPayment')}</span>
+                  </button>
+
+                  {/* Unpaid Bills Breakdown */}
+                  <button
+                    onClick={() => handleOpenUnpaidBills(c)}
+                    className="px-2.5 py-2 bg-surface hover:bg-surfaceHover text-foreground font-bold text-xs rounded-xl border border-border flex items-center space-x-1 transition-colors cursor-pointer"
+                    title="View Unpaid Bills Breakdown"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-muted" />
+                    <span className="hidden sm:inline">Bills</span>
                   </button>
 
                   {/* WhatsApp Reminder */}
@@ -411,6 +455,64 @@ export const Customers: React.FC = () => {
                 Save Customer Ledger
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Unpaid Bills Modal (UDHR-02) */}
+      {viewUnpaidCustomer && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="w-full max-w-md bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex justify-between items-center border-b border-border pb-3">
+              <div>
+                <span className="font-extrabold text-base text-foreground">Unpaid Bills Breakdown</span>
+                <span className="text-xs text-muted block">{viewUnpaidCustomer.name} (Due: ₹{viewUnpaidCustomer.due.toFixed(2)})</span>
+              </div>
+              <button
+                onClick={() => setViewUnpaidCustomer(null)}
+                className="p-1 rounded-lg hover:bg-surfaceHover text-muted cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {loadingUnpaid ? (
+                <div className="text-center py-8 text-xs text-muted">Loading bills...</div>
+              ) : unpaidBills.length === 0 ? (
+                <div className="text-center py-8 text-xs text-muted">No unpaid bills recorded for this customer.</div>
+              ) : (
+                unpaidBills.map((b) => (
+                  <div key={b.bill_id} className="p-3 border border-border rounded-xl bg-background space-y-1.5 text-xs">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-foreground font-mono">{b.bill_number}</span>
+                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                        b.status === 'PAID'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : b.status === 'PARTIAL'
+                          ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                      }`}>
+                        {b.status}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 text-[11px] text-muted">
+                      <div>Total: <span className="font-mono text-foreground font-bold">₹{(b.total_udhaar_paise / 100).toFixed(2)}</span></div>
+                      <div>Paid: <span className="font-mono text-emerald-600 font-bold">₹{(b.paid_paise / 100).toFixed(2)}</span></div>
+                      <div>Rem: <span className="font-mono text-rose-600 font-bold">₹{(b.remaining_paise / 100).toFixed(2)}</span></div>
+                    </div>
+                    <div className="text-[10px] text-muted text-right">{b.bill_date}</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <button
+              onClick={() => setViewUnpaidCustomer(null)}
+              className="w-full h-10 bg-surface border border-border text-foreground font-bold rounded-xl text-xs hover:bg-surfaceHover cursor-pointer"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
