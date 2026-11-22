@@ -112,9 +112,9 @@
 
 ---
 
-### Phase 13: Stock Audit, Shift Handover & Offline Conflicts (Active 🚀)
+### Phase 13: Stock Audit, Shift Handover & Offline Conflicts (Completed ✅)
 **Goal:** Implement stock adjustments with mandatory reasons and cashier approval workflow, physical stock count variance reconciliation screen with owner approval, cashier shift handover double-cash count protocol, and two-device offline stock conflict flagging without dropping bills.  
-**Order:** 5th in delivery  
+**Order:** 5th in delivery — Status: Complete ✅ (All 4 requirements verified)  
 **Requirements:** STCK-06, STCK-07, SHFT-01, SYNC-11  
 **Success Criteria:**
 1. Stock adjustments for damage, theft, or count error require mandatory reason notes; cashier-initiated adjustments enter a `PENDING_APPROVAL` queue until approved by owner.
@@ -130,7 +130,7 @@
 
 ---
 
-### Phase 14: Expenses, Comprehensive Audit Trail & Verification
+### Phase 14: Expenses, Comprehensive Audit Trail & Verification (Active 🚀)
 **Goal:** Track shop operational expenses feeding net profit reports, provide complete immutable audit trail coverage across discounts, price updates, returns, cancellations, stock adjustments, and staff logins, and build the mandatory automated test suite verifying all new behaviors.  
 **Order:** 6th in delivery  
 **Requirements:** EXPN-01, AUDT-05, TEST-01  

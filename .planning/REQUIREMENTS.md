@@ -99,10 +99,10 @@
 - [x] **UDHR-02**: Partial payment allocation: payments are allocated FIFO to the oldest unpaid bill first, and allocation breakdown is displayed on the customer ledger.
 
 ### 5. Stock Audit, Shift Handover & Offline Conflicts
-- [ ] **STCK-06**: Stock adjustment: adjustments for damage, theft, or count correction require mandatory reason; cashiers require owner approval.
-- [ ] **STCK-07**: Physical stock count: dedicated screen to input counted quantities, compute discrepancy variance, and submit for owner approval.
-- [ ] **SHFT-01**: Shift handover: closing cashier records cash count, opening cashier records cash count; discrepancies are flagged and never auto-corrected.
-- [ ] **SYNC-11**: Stock conflict handling: if two devices sell the last unit offline, server accepts the first sale and flags the second as "stock conflict" for owner resolution; bill is never dropped.
+- [x] **STCK-06**: Stock adjustment: adjustments for damage, theft, or count correction require mandatory reason; cashiers require owner approval.
+- [x] **STCK-07**: Physical stock count: dedicated screen to input counted quantities, compute discrepancy variance, and submit for owner approval.
+- [x] **SHFT-01**: Shift handover: closing cashier records cash count, opening cashier records cash count; discrepancies are flagged and never auto-corrected.
+- [x] **SYNC-11**: Stock conflict handling: if two devices sell the last unit offline, server accepts the first sale and flags the second as "stock conflict" for owner resolution; bill is never dropped.
 
 ### 6. Expenses & Comprehensive Audit Log
 - [ ] **EXPN-01**: Shop expenses: track category, amount (paise), date, and payment mode; expense totals feed the P&L profit report.
