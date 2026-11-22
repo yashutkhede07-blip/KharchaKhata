@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Lock, Plus, Calculator, CheckCircle2,
-  AlertTriangle, Banknote, ArrowRightLeft, X
+  AlertTriangle, Banknote, ArrowRightLeft, X, Receipt
 } from 'lucide-react';
 
 interface CashTxn {
@@ -40,6 +40,14 @@ export const CashBook: React.FC = () => {
   const [handoverNotes, setHandoverNotes] = useState('');
   const [handoverSuccess, setHandoverSuccess] = useState('');
   const [handoverError, setHandoverError] = useState('');
+
+  // Phase 14: Shop Expenses (EXPN-01)
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expenseCategory, setExpenseCategory] = useState('TEA_SNACKS');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expensePaymentMode, setExpensePaymentMode] = useState('CASH');
+  const [expenseNotes, setExpenseNotes] = useState('');
+  const [expenseSuccess, setExpenseSuccess] = useState('');
 
   const [cashTransactions, setCashTransactions] = useState<CashTxn[]>([
     { id: '1', time: '09:30 AM', type: 'IN', amount: 500.00, category: 'Udhaar Recovered', notes: 'Ramesh Sharma payment' },
@@ -148,6 +156,19 @@ export const CashBook: React.FC = () => {
           >
             <ArrowRightLeft className="w-4 h-4 text-emerald-600" />
             <span>Shift Handover</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setExpenseAmount('');
+              setExpenseNotes('');
+              setExpenseSuccess('');
+              setShowExpenseModal(true);
+            }}
+            className="h-11 px-4 bg-surface hover:bg-surfaceHover text-rose-600 dark:text-rose-400 border border-border font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch text-xs"
+          >
+            <Receipt className="w-4 h-4" />
+            <span>Add Expense</span>
           </button>
 
           <button
@@ -526,6 +547,130 @@ export const CashBook: React.FC = () => {
                 className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl transition-all active:scale-[0.99] disabled:opacity-40 cursor-pointer text-xs"
               >
                 Confirm Shift Handover Count
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EXPN-01: Add Shop Expense Modal */}
+      {showExpenseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-surface border border-border rounded-2xl shadow-xl overflow-hidden">
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Receipt className="w-5 h-5 text-rose-600" />
+                <h3 className="text-base font-bold text-foreground">Record Shop Expense</h3>
+              </div>
+              <button
+                onClick={() => setShowExpenseModal(false)}
+                className="p-1 rounded-lg text-muted hover:text-foreground hover:bg-surfaceHover cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const amt = parseFloat(expenseAmount);
+                if (!amt || isNaN(amt) || amt <= 0) return;
+                if (expensePaymentMode === 'CASH') {
+                  setCashTransactions([
+                    {
+                      id: String(Date.now()),
+                      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                      type: 'OUT',
+                      amount: amt,
+                      category: `Expense: ${expenseCategory}`,
+                      notes: expenseNotes || 'Shop expense recorded',
+                    },
+                    ...cashTransactions,
+                  ]);
+                }
+                setExpenseSuccess(`Expense of ₹${amt.toFixed(2)} recorded successfully.`);
+                setTimeout(() => {
+                  setShowExpenseModal(false);
+                }, 1000);
+              }}
+              className="p-5 space-y-4"
+            >
+              {expenseSuccess && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center space-x-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  <span>{expenseSuccess}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">Expense Category</label>
+                <select
+                  value={expenseCategory}
+                  onChange={(e) => setExpenseCategory(e.target.value)}
+                  className="w-full h-11 px-3 border border-border rounded-xl text-sm bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
+                >
+                  <option value="TEA_SNACKS">Tea & Refreshments</option>
+                  <option value="RENT">Shop Rent</option>
+                  <option value="UTILITIES">Electricity / Water / Gas</option>
+                  <option value="SALARY">Staff Salary / Wages</option>
+                  <option value="SUPPLIES">Packaging & Counter Supplies</option>
+                  <option value="REPAIRS">Maintenance & Repairs</option>
+                  <option value="TRANSPORT">Delivery / Transport</option>
+                  <option value="OTHER">Other Expense</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">Amount (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  autoFocus
+                  placeholder="0.00"
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
+                  className="w-full h-11 px-3 border border-border rounded-xl font-mono text-lg font-extrabold bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">Payment Mode</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['CASH', 'UPI', 'BANK_TRANSFER'] as const).map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      onClick={() => setExpensePaymentMode(mode)}
+                      className={`h-10 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                        expensePaymentMode === mode
+                          ? 'bg-foreground text-background border-foreground shadow-xs'
+                          : 'bg-background border-border text-muted hover:bg-surfaceHover'
+                      }`}
+                    >
+                      {mode === 'BANK_TRANSFER' ? 'Bank' : mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">Notes / Description (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 5 cups special cutting chai for customers"
+                  value={expenseNotes}
+                  onChange={(e) => setExpenseNotes(e.target.value)}
+                  className="w-full h-10 px-3 border border-border rounded-xl text-xs bg-background text-foreground outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={!expenseAmount || parseFloat(expenseAmount) <= 0}
+                className="w-full h-11 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-xl transition-all active:scale-[0.99] disabled:opacity-40 cursor-pointer text-xs"
+              >
+                Save Expense (Feeds P&L)
               </button>
             </form>
           </div>

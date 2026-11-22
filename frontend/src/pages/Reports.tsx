@@ -61,10 +61,10 @@ export const Reports: React.FC = () => {
       </div>
 
       {/* KPI Revenue & Profit Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Total Sales Turnover</span>
-          <div className="font-mono text-3xl font-extrabold text-foreground">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="p-4 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Total Sales</span>
+          <div className="font-mono text-2xl font-extrabold text-foreground">
             ₹{dateRange === '1D' ? '6,480.00' : dateRange === '7D' ? '45,360.00' : '1,94,400.00'}
           </div>
           <span className="text-xs text-muted block">
@@ -72,28 +72,42 @@ export const Reports: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-5 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Cost of Goods Sold (COGS)</span>
-          <div className="font-mono text-3xl font-extrabold text-foreground">
+        <div className="p-4 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider">COGS</span>
+          <div className="font-mono text-2xl font-extrabold text-foreground">
             ₹{dateRange === '1D' ? '4,795.00' : dateRange === '7D' ? '33,566.00' : '1,43,850.00'}
           </div>
-          <span className="text-xs text-muted block">Stock replacement purchase cost</span>
+          <span className="text-xs text-muted block">Purchase cost</span>
         </div>
 
-        <div className="p-5 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Estimated Gross Profit</span>
-          <div className="font-mono text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+        <div className="p-4 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Gross Profit</span>
+          <div className="font-mono text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
             ₹{dateRange === '1D' ? '1,685.00' : dateRange === '7D' ? '11,794.00' : '50,550.00'}
           </div>
           <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold block">
-            Average margin: 26.0%
+            Margin: 26.0%
           </span>
         </div>
 
-        <div className="p-5 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Average Bill Size</span>
-          <div className="font-mono text-3xl font-extrabold text-foreground">₹233.80</div>
-          <span className="text-xs text-muted block">3.2 items per transaction</span>
+        <div className="p-4 border border-border bg-surface rounded-2xl space-y-2 shadow-xs">
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Expenses</span>
+          <div className="font-mono text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+            ₹{dateRange === '1D' ? '320.00' : dateRange === '7D' ? '2,240.00' : '9,600.00'}
+          </div>
+          <span className="text-xs text-rose-600 dark:text-rose-400 font-medium block">
+            Rent, chai & wages
+          </span>
+        </div>
+
+        <div className="p-4 border border-border bg-surface rounded-2xl space-y-2 shadow-xs bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800">
+          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">Net Profit</span>
+          <div className="font-mono text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">
+            ₹{dateRange === '1D' ? '1,365.00' : dateRange === '7D' ? '9,554.00' : '40,950.00'}
+          </div>
+          <span className="text-xs text-emerald-700 dark:text-emerald-300 font-bold block">
+            Net Margin: 21.1%
+          </span>
         </div>
       </div>
 

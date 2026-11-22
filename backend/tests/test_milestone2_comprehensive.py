@@ -123,13 +123,13 @@ def test_substring_and_last_4_phone_search(test_setup):
     # Search by last 4 digits
     resp = client.get(f'/api/ledgers/customers/?shop_id={shop.id}&search=9988')
     assert resp.status_code == 200
-    results = resp.data.get('results', resp.data)
+    results = resp.data.get('results', resp.data) if isinstance(resp.data, dict) else resp.data
     assert any(c['phone'] == '+919876549988' for c in results)
 
     # Search by name substring
     resp_name = client.get(f'/api/ledgers/customers/?shop_id={shop.id}&search=Vikram')
     assert resp_name.status_code == 200
-    results_name = resp_name.data.get('results', resp_name.data)
+    results_name = resp_name.data.get('results', resp_name.data) if isinstance(resp_name.data, dict) else resp_name.data
     assert any(c['name'] == 'Vikram Singh' for c in results_name)
 
 
@@ -147,6 +147,8 @@ def test_price_history_and_audit_immutability(test_setup):
     bill = Bill.objects.create(
         shop=shop,
         bill_number="BILL-HIST-001",
+        device_id="DEV01",
+        local_sequence=1,
         total_amount_paise=1800,
         final_amount_paise=1800,
         payment_mode=PaymentMode.CASH,
@@ -206,6 +208,8 @@ def test_returns_and_cancels_lifecycle(test_setup):
     bill1 = Bill.objects.create(
         shop=shop,
         bill_number="BILL-RETN-001",
+        device_id="DEV01",
+        local_sequence=1,
         total_amount_paise=3600,
         final_amount_paise=3600,
         payment_mode=PaymentMode.CASH,
@@ -229,13 +233,14 @@ def test_returns_and_cancels_lifecycle(test_setup):
 
     # Process return of 1 unit via CreditNoteService
     cn = CreditNoteService.create_credit_note(
-        bill=bill1,
-        return_items_data=[{'bill_item_id': str(b_item1.id), 'quantity': 1}],
+        shop=shop,
+        original_bill_id=bill1.id,
+        items_data=[{'bill_item_id': str(b_item1.id), 'quantity': 1}],
         refund_mode='CASH',
         reason='Defective seal',
-        created_by=owner
+        user=owner
     )
-    assert cn.total_refund_paise == 1800
+    assert cn.total_amount_paise == 1800
     assert StockService.get_current_stock(item.id) == initial_stock - 1  # 9 units restored by 1
 
     # Original bill remains COMPLETED and intact
@@ -247,6 +252,8 @@ def test_returns_and_cancels_lifecycle(test_setup):
     bill2 = Bill.objects.create(
         shop=shop,
         bill_number="BILL-CANC-002",
+        device_id="DEV01",
+        local_sequence=2,
         total_amount_paise=1800,
         final_amount_paise=1800,
         payment_mode=PaymentMode.CASH,
@@ -270,10 +277,11 @@ def test_returns_and_cancels_lifecycle(test_setup):
 
     # Cancel bill
     cancelled = BillingService.cancel_bill_atomic(
-        bill=bill2,
+        shop=shop,
+        bill_id=bill2.id,
+        user=owner,
         owner_pin="1234",
-        cancellation_reason="Customer walked away without paying",
-        user=owner
+        reason="Customer walked away without paying"
     )
     assert cancelled.status == BillStatus.CANCELLED
     assert StockService.get_current_stock(item.id) == initial_stock - 1  # restored back
@@ -287,8 +295,16 @@ def test_concurrent_offline_sales_stock_conflict(test_setup):
     """
     shop = test_setup['shop']
     item = test_setup['item']
-    item.current_stock = 1  # only 1 unit left
-    item.save()
+    # Reset item stock to exactly 1 unit
+    current_qty = StockService.get_current_stock(item.id)
+    StockService.record_movement(
+        shop=shop,
+        item=item,
+        delta=1 - current_qty,
+        reason=StockMovementReason.ADJUSTMENT_COUNT,
+        user=test_setup['owner']
+    )
+    assert StockService.get_current_stock(item.id) == 1
 
     import uuid
     # Device A syncs bill for 1 unit
@@ -310,8 +326,7 @@ def test_concurrent_offline_sales_stock_conflict(test_setup):
         }],
         user=test_setup['owner']
     )
-    item.refresh_from_db()
-    assert item.current_stock == 0
+    assert StockService.get_current_stock(item.id) == 0
 
     # Device B syncs concurrent bill for 1 unit of now exhausted stock
     bill_id_b = str(uuid.uuid4())
@@ -358,19 +373,18 @@ def test_hold_and_resume_bill_idempotency(test_setup):
     cart_data = [
         {'item_id': str(item.id), 'name': item.name, 'quantity': 3, 'unit_price_paise': 1800}
     ]
-    resp = client.post(f'/api/billing/bills/hold/?shop_id={shop.id}', {
-        'hold_name': 'Table 4 Chotu',
+    resp = client.post(f'/api/billing/held-bills/?shop_id={shop.id}', {
+        'label': 'Table 4 Chotu',
         'cart_data': cart_data,
-        'customer_name': 'Chotu',
         'notes': 'Waiting for cold drink'
     }, format='json')
     assert resp.status_code == 201
     held_id = resp.data['id']
 
     # Resume bill
-    resp_resume = client.post(f'/api/billing/bills/{held_id}/resume/?shop_id={shop.id}')
+    resp_resume = client.post(f'/api/billing/held-bills/{held_id}/resume/?shop_id={shop.id}')
     assert resp_resume.status_code == 200
-    assert resp_resume.data['hold_name'] == 'Table 4 Chotu'
+    assert resp_resume.data['label'] == 'Table 4 Chotu'
     assert len(resp_resume.data['cart_data']) == 1
     assert resp_resume.data['cart_data'][0]['quantity'] == 3
 
@@ -389,6 +403,8 @@ def test_expenses_deduct_from_gross_profit_pl_report(test_setup):
     bill = Bill.objects.create(
         shop=shop,
         bill_number="BILL-EXPN-001",
+        device_id="DEV01",
+        local_sequence=1,
         total_amount_paise=3600,
         final_amount_paise=3600,
         payment_mode=PaymentMode.CASH,
