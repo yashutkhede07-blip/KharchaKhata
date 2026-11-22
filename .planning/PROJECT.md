@@ -24,7 +24,7 @@ Completed all 8 phases (83 requirements): Foundation & Auth, Item Master & Stock
 
 ---
 
-### Milestone 2: Retail Operations & Inventory Integrity (v1.1) — 🚀 ACTIVE
+### Milestone 2: Retail Operations & Inventory Integrity (v1.1) — ✅ COMPLETED
 
 **Scope:**
 1. **Products (new & expanded)**: Dual-language naming (English & Hindi), standard Indian retail categories, brand, variant/flavor, pack size, units (`pc`, `pack`, `kg`, `ltr`), selling/cost/MRP, unique barcode per shop, GST/HSN, parent-child variant architecture with independent prices and stock, quick-item grid with owner reordering, bulk Excel/CSV import with pre-commit validation preview, immutable price change history, soft-deactivation only.
@@ -47,45 +47,45 @@ Completed all 8 phases (83 requirements): Foundation & Auth, Item Master & Stock
 
 ---
 
-## Active Requirements (Milestone 2)
+## Completed Requirements (Milestone 2)
 
 ### 1. Products
-- [ ] PROD-01: Product model expanded with name_en, name_hi, category, brand, variant/flavor, pack_size, unit (`pc`, `pack`, `kg`, `ltr`), selling_price_paise, cost_price_paise, mrp_paise, barcode, gst_category, hsn_code, is_active.
-- [ ] PROD-02: Parent-child variant hierarchy where child variants have their own price, cost, barcode, and stock.
-- [ ] PROD-03: Quick-item flag with owner-configurable POS grid display ordering.
-- [ ] PROD-04: Bulk Excel/CSV product import with row-by-row error preview table; atomic commit only after owner confirmation.
-- [ ] PROD-05: ProductPriceHistory logging date, old_price, new_price, user; past bills retain original historical price.
-- [ ] PROD-06: Strict soft-deactivation for products that have ever been sold; hard delete permanently prohibited.
+- [x] PROD-01: Product model expanded with name_en, name_hi, category, brand, variant/flavor, pack_size, unit (`pc`, `pack`, `kg`, `ltr`), selling_price_paise, cost_price_paise, mrp_paise, barcode, gst_category, hsn_code, is_active.
+- [x] PROD-02: Parent-child variant hierarchy where child variants have their own price, cost, barcode, and stock.
+- [x] PROD-03: Quick-item flag with owner-configurable POS grid display ordering.
+- [x] PROD-04: Bulk Excel/CSV product import with row-by-row error preview table; atomic commit only after owner confirmation.
+- [x] PROD-05: ProductPriceHistory logging date, old_price, new_price, user; past bills retain original historical price.
+- [x] PROD-06: Strict soft-deactivation for products that have ever been sold; hard delete permanently prohibited.
 
 ### 2. Phone Numbers & Identity
-- [ ] PHON-01: E.164 format (+91XXXXXXXXXX) stored for all phones; auto-prepends +91 from 10-digit input.
-- [ ] PHON-02: Server & client validation: exactly 10 digits starting with 6, 7, 8, or 9.
-- [ ] PHON-03: Shop-scoped unique customer phone; entering existing phone opens existing customer record.
-- [ ] PHON-04: Customer search by full phone, last 4 digits, or name with < 2.0s response.
-- [ ] PHON-05: Role-based phone masking (cashiers see `******1234`, owners see full number); PII phone masking in all logs.
-- [ ] PHON-06: Automated wa.me reminder and bill links constructed from stored E.164 phone.
-- [ ] PHON-07: Hardened OTP policy: 5-minute expiry, max 3 invalid attempts, followed by 15-minute lock.
+- [x] PHON-01: E.164 format (+91XXXXXXXXXX) stored for all phones; auto-prepends +91 from 10-digit input.
+- [x] PHON-02: Server & client validation: exactly 10 digits starting with 6, 7, 8, or 9.
+- [x] PHON-03: Shop-scoped unique customer phone; entering existing phone opens existing customer record.
+- [x] PHON-04: Customer search by full phone, last 4 digits, or name with < 2.0s response.
+- [x] PHON-05: Role-based phone masking (cashiers see `******1234`, owners see full number); PII phone masking in all logs.
+- [x] PHON-06: Automated wa.me reminder and bill links constructed from stored E.164 phone.
+- [x] PHON-07: Hardened OTP policy: 5-minute expiry, max 3 invalid attempts, followed by 15-minute lock.
 
 ### 3. POS Billing Lifecycle & Pricing
-- [ ] POS-01: Park / Hold unfinished bills with custom identifier; retrieve and resume without losing cart state.
-- [ ] POS-02: Line-item discounts (% or flat ₹ amount); enforce cashier maximum discount cap; audit-log all discounts.
-- [ ] POS-03: Same-day bill cancellation requiring owner PIN and reason; immutable cancellation audit log.
-- [ ] POS-04: Bill reprint and WhatsApp resend from bill history; log each reprint in audit log.
+- [x] POS-01: Park / Hold unfinished bills with custom identifier; retrieve and resume without losing cart state.
+- [x] POS-02: Line-item discounts (% or flat ₹ amount); enforce cashier maximum discount cap; audit-log all discounts.
+- [x] POS-03: Same-day bill cancellation requiring owner PIN and reason; immutable cancellation audit log.
+- [x] POS-04: Bill reprint and WhatsApp resend from bill history; log each reprint in audit log.
 
 ### 4. Returns, Credit Notes & Udhaar Allocation
-- [ ] RETN-01: Return flow generating credit note and restoring inventory stock; refund via cash or customer ledger without altering original bill.
-- [ ] UDHR-01: Enforce customer credit limit on Udhaar billing; require owner override PIN for exceptions; audit-log override.
-- [ ] UDHR-02: Partial payments allocated FIFO to oldest unpaid bills with allocation breakdown displayed in customer ledger.
+- [x] RETN-01: Return flow generating credit note and restoring inventory stock; refund via cash or customer ledger without altering original bill.
+- [x] UDHR-01: Enforce customer credit limit on Udhaar billing; require owner override PIN for exceptions; audit-log override.
+- [x] UDHR-02: Partial payments allocated FIFO to oldest unpaid bills with allocation breakdown displayed in customer ledger.
 
 ### 5. Stock Audit, Shift Handover & Offline Conflicts
-- [ ] STCK-06: Stock adjustments require mandatory reason; cashier adjustments queued for owner approval.
-- [ ] STCK-07: Physical stock take / count screen displaying counted vs expected variance with owner approval commit.
-- [ ] SHFT-01: Cashier shift handover workflow (closing cashier count + opening cashier count) with discrepancy flagging (never auto-corrected).
-- [ ] SYNC-11: Two-device offline sale of last stock unit flags second device's transaction as "stock conflict" for owner resolution; bill is never dropped.
+- [x] STCK-06: Stock adjustments require mandatory reason; cashier adjustments queued for owner approval.
+- [x] STCK-07: Physical stock take / count screen displaying counted vs expected variance with owner approval commit.
+- [x] SHFT-01: Cashier shift handover workflow (closing cashier count + opening cashier count) with discrepancy flagging (never auto-corrected).
+- [x] SYNC-11: Two-device offline sale of last stock unit flags second device's transaction as "stock conflict" for owner resolution; bill is never dropped.
 
 ### 6. Expenses & Comprehensive Audit Log
-- [ ] EXPN-01: Shop expense tracking (category, amount_paise, date, payment_mode) feeding net profit reports.
-- [ ] AUDT-05: Comprehensive audit trail spanning discounts, price changes, returns, cancellations, stock adjustments, and staff logins; strictly immutable (no edit/delete).
+- [x] EXPN-01: Shop expense tracking (category, amount_paise, date, payment_mode) feeding net profit reports.
+- [x] AUDT-05: Comprehensive audit trail spanning discounts, price changes, returns, cancellations, stock adjustments, and staff logins; strictly immutable (no edit/delete).
 
 ---
 
