@@ -96,9 +96,9 @@
 
 ---
 
-### Phase 12: Credit Notes, Returns & Udhaar Allocation
+### Phase 12: Credit Notes, Returns & Udhaar Allocation (Completed ✅)
 **Goal:** Build complete customer return handling via credit notes and stock restoration without editing historical bills, enforce customer credit limits on Udhaar billing with owner override logging, and implement FIFO partial payment allocation against the oldest unpaid bills on customer ledgers.  
-**Order:** 4th in delivery  
+**Order:** 4th in delivery — Status: Complete ✅ (All 3 requirements verified)  
 **Requirements:** RETN-01, UDHR-01, UDHR-02  
 **Success Criteria:**
 1. Return transaction creates an immutable `CreditNote` linked to original bill items, restores physical stock via `StockLedgerEntry` (reason `RETURN`), and adjusts customer ledger balance or records cash refund; original `Bill` remains unedited.
@@ -112,7 +112,7 @@
 
 ---
 
-### Phase 13: Stock Audit, Shift Handover & Offline Conflicts
+### Phase 13: Stock Audit, Shift Handover & Offline Conflicts (Active 🚀)
 **Goal:** Implement stock adjustments with mandatory reasons and cashier approval workflow, physical stock count variance reconciliation screen with owner approval, cashier shift handover double-cash count protocol, and two-device offline stock conflict flagging without dropping bills.  
 **Order:** 5th in delivery  
 **Requirements:** STCK-06, STCK-07, SHFT-01, SYNC-11  

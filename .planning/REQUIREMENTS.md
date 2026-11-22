@@ -94,9 +94,9 @@
 - [x] **POS-04**: Reprint & WhatsApp resend: past bills can be reprinted or resent via WhatsApp from history; reprint action is audit-logged.
 
 ### 4. Returns, Credit Notes & Udhaar Allocation
-- [ ] **RETN-01**: Returns create a credit note and restore inventory stock; adjust customer balance or issue cash refund; original bill is never edited.
-- [ ] **UDHR-01**: Udhaar limit enforcement: customer balance cannot exceed credit limit without owner PIN override; override is audit-logged.
-- [ ] **UDHR-02**: Partial payment allocation: payments are allocated FIFO to the oldest unpaid bill first, and allocation breakdown is displayed on the customer ledger.
+- [x] **RETN-01**: Returns create a credit note and restore inventory stock; adjust customer balance or issue cash refund; original bill is never edited.
+- [x] **UDHR-01**: Udhaar limit enforcement: customer balance cannot exceed credit limit without owner PIN override; override is audit-logged.
+- [x] **UDHR-02**: Partial payment allocation: payments are allocated FIFO to the oldest unpaid bill first, and allocation breakdown is displayed on the customer ledger.
 
 ### 5. Stock Audit, Shift Handover & Offline Conflicts
 - [ ] **STCK-06**: Stock adjustment: adjustments for damage, theft, or count correction require mandatory reason; cashiers require owner approval.
