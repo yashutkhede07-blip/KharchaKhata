@@ -1,35 +1,36 @@
 ---
 gsd_state_version: "1.0"
-status: complete
-stopped_at: "Milestone 2 Complete: Verified all 6 retail operations & inventory integrity phases (Phases 9-14, 26 requirements)"
-last_updated: "2026-11-23T00:20:00.000Z"
+status: in_progress
+stopped_at: "Phase 15 Started: Tenant Isolation, Device Limits & Subscription Security"
+last_updated: "2026-11-23T01:55:00.000Z"
 milestone:
-  current: 2
-  name: "Retail Operations & Inventory Integrity (v1.1)"
+  current: 3
+  name: "Tenant Isolation, Device Limits & Subscription Hardening (v1.2)"
 progress:
-  total_phases: 14
+  total_phases: 15
   completed_phases: 14
-  current_phase: 14
-  total_plans: 61
+  current_phase: 15
+  total_plans: 66
   completed_plans: 61
-  percent: 100
-current_phase_name: "Expenses, Comprehensive Audit Trail & Verification"
-current_phase: 14
+  percent: 92
+current_phase_name: "Tenant Isolation, Device Limits & Subscription Security"
+current_phase: 15
 ---
 
 # Project State: SmokerKhata
 
 ## Project Reference
 
-See: [.planning/PROJECT.md](file:///d:/SmokerKhata/.planning/PROJECT.md) (updated 2026-11-17)
+See: [.planning/PROJECT.md](file:///d:/SmokerKhata/.planning/PROJECT.md) (updated 2026-11-23)
 
 **Core value:** Zero data loss and uptime above all features — every rupee transacted must be recorded and recoverable, even on a low-end Android phone with intermittent connectivity.  
-**Current status:** Milestones 1 and 2 Complete (Phases 1 through 14 fully delivered and verified).
+**Current status:** Phase 15 (Tenant Isolation, Device Limits & Subscription Security) Active.
 
 ## Milestone Status
 
-- **Milestone 1 (v1.0 MVP Core):** 8/8 Phases Complete (83/83 requirements validated) ✅
-- **Milestone 2 (v1.1 Retail Operations & Inventory Integrity):** 6/6 Phases Complete (26/26 requirements validated, 123 tests passing) ✅
+- **Milestone 1 (v1.0 MVP Core):** 8/8 Phases Complete ✅
+- **Milestone 2 (v1.1 Retail Operations & Inventory Integrity):** 6/6 Phases Complete ✅
+- **Milestone 3 (v1.2 Tenant Isolation, Device Limits & Subscription Hardening):** 0/1 Phases Complete 🚀
 
 ## Phase Overview
 
@@ -49,6 +50,15 @@ See: [.planning/PROJECT.md](file:///d:/SmokerKhata/.planning/PROJECT.md) (update
 | 12 | Credit Notes, Returns & Udhaar Allocation | ✅ Complete (v1.1) |
 | 13 | Stock Audit, Shift Handover & Offline Conflicts | ✅ Complete (v1.1) |
 | 14 | Expenses, Audit Trail & Verification | ✅ Complete (v1.1) |
+| 15 | Tenant Isolation, Device Limits & Subscription Security | 🚀 Active (v1.2) |
+
+## Active Milestone Context & Rules
+
+- **Strict Delivery Order:** Section 1 (Tenant Isolation) → Section 2 (Device Limits) → Section 3 (Subscription Access) → Section 4 (Security) → Section 5 (Tests)
+- **Never Drop a Column:** Migrations for every model modification; non-destructive defaults/nullable fields preserved.
+- **Architectural Scope Boundary:** Touch ONLY `accounts`, `sessions`, and `subscriptions`. Keep sync engine, billing, and design tokens unchanged.
+- **Ponytail Mode Full:** Shortest working diff, standard library / existing helpers first, code first with <= 3 lines explanation.
+
 
 ## Active Milestone Context & Rules
 
