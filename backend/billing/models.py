@@ -60,6 +60,7 @@ class Bill(ShopScopedModel):
     cancellation_reason = models.TextField(blank=True, default='')
     reprint_count = models.PositiveIntegerField(default=0)
     resend_count = models.PositiveIntegerField(default=0)
+    has_stock_conflict = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-created_at']

@@ -16,6 +16,12 @@ class AuditAction(models.TextChoices):
     BILL_RESUMED = 'BILL_RESUMED', 'Bill Resumed'
     CREDIT_NOTE_ISSUED = 'CREDIT_NOTE_ISSUED', 'Credit Note Issued'
     UDHAAR_LIMIT_OVERRIDDEN = 'UDHAAR_LIMIT_OVERRIDDEN', 'Udhaar Limit Overridden'
+    STOCK_ADJUSTMENT_REQUESTED = 'STOCK_ADJUSTMENT_REQUESTED', 'Stock Adjustment Requested'
+    STOCK_ADJUSTMENT_APPROVED = 'STOCK_ADJUSTMENT_APPROVED', 'Stock Adjustment Approved'
+    STOCK_ADJUSTMENT_REJECTED = 'STOCK_ADJUSTMENT_REJECTED', 'Stock Adjustment Rejected'
+    STOCK_AUDIT_APPROVED = 'STOCK_AUDIT_APPROVED', 'Physical Stock Audit Approved'
+    SHIFT_HANDOVER = 'SHIFT_HANDOVER', 'Shift Handover Recorded'
+    STOCK_CONFLICT = 'STOCK_CONFLICT', 'Stock Conflict Detected'
 
 
 class AuditLogEntry(UUIDModel, TimeStampedModel):

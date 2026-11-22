@@ -3,12 +3,15 @@ from rest_framework.routers import DefaultRouter
 from inventory.views import (
     CategoryViewSet, ItemViewSet, ItemVariantViewSet,
     StockAdjustmentView, StockLedgerView, LowStockAlertView, DeadStockReportView,
-    BulkItemImportPreviewView, BulkItemImportCommitView
+    BulkItemImportPreviewView, BulkItemImportCommitView,
+    StockAdjustmentViewSet, PhysicalStockAuditViewSet
 )
 
 router = DefaultRouter()
 router.register(r'categories', CategoryViewSet, basename='category')
 router.register(r'items', ItemViewSet, basename='item')
+router.register(r'stock-adjustments', StockAdjustmentViewSet, basename='stock-adjustments')
+router.register(r'stock-audits', PhysicalStockAuditViewSet, basename='stock-audits')
 
 urlpatterns = [
     path('items/bulk-preview/', BulkItemImportPreviewView.as_view(), name='item-bulk-preview'),

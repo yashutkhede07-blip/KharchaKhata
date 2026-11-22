@@ -1,8 +1,12 @@
-from django.urls import path
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
 from cashbook.views import (
     TodayCashBookView, OpenCashBookView, AddCashBookEntryView,
-    CloseCashBookView, CashBookHistoryView
+    CloseCashBookView, CashBookHistoryView, ShiftHandoverViewSet
 )
+
+router = DefaultRouter()
+router.register(r'shift-handovers', ShiftHandoverViewSet, basename='shift-handovers')
 
 urlpatterns = [
     path('today/', TodayCashBookView.as_view(), name='cashbook-today'),
@@ -10,4 +14,5 @@ urlpatterns = [
     path('today/entry/', AddCashBookEntryView.as_view(), name='cashbook-today-entry'),
     path('today/close/', CloseCashBookView.as_view(), name='cashbook-today-close'),
     path('history/', CashBookHistoryView.as_view(), name='cashbook-history'),
+    path('', include(router.urls)),
 ]

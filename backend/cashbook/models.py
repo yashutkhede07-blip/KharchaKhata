@@ -56,3 +56,46 @@ class CashBookEntry(ShopScopedModel):
     def __str__(self):
         sign = "+" if self.entry_type == CashEntryType.CASH_IN else "-"
         return f"{sign}₹{self.amount_paise / 100:.2f} ({self.reason})"
+
+
+class ShiftHandoverStatus(models.TextChoices):
+    AWAITING_OPENING_COUNT = 'AWAITING_OPENING_COUNT', 'Awaiting Opening Count'
+    COMPLETED = 'COMPLETED', 'Completed & Verified'
+    DISCREPANCY_FLAGGED = 'DISCREPANCY_FLAGGED', 'Discrepancy Flagged'
+
+
+class ShiftHandover(ShopScopedModel):
+    """
+    SHFT-01: Shift handover records closing cashier cash count and opening cashier cash count.
+    Discrepancies are flagged and never auto-corrected.
+    """
+    closing_cashier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='shifts_closed'
+    )
+    opening_cashier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='shifts_opened'
+    )
+    expected_cash_paise = models.BigIntegerField(default=0)
+    closing_cash_paise = models.BigIntegerField()
+    opening_cash_paise = models.BigIntegerField(null=True, blank=True)
+    closing_discrepancy_paise = models.BigIntegerField(default=0, help_text="closing_cash - expected_cash")
+    handover_discrepancy_paise = models.BigIntegerField(default=0, help_text="opening_cash - closing_cash")
+    status = models.CharField(
+        max_length=30,
+        choices=ShiftHandoverStatus.choices,
+        default=ShiftHandoverStatus.AWAITING_OPENING_COUNT
+    )
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Shift Handover {self.id.hex[:8]} - {self.closing_cashier.phone} ({self.status})"
+

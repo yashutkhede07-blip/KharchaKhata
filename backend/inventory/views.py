@@ -6,12 +6,17 @@ from rest_framework.response import Response
 from rest_framework.decorators import action
 
 from shops.models import Shop, ShopMember, Role
-from inventory.models import Category, Item, ItemVariant, StockLedgerEntry, ProductPriceHistory, StockMovementReason
+from inventory.models import (
+    Category, Item, ItemVariant, StockLedgerEntry, ProductPriceHistory, StockMovementReason,
+    StockAdjustmentRequest, PhysicalStockAudit, PhysicalStockAuditItem
+)
 from inventory.serializers import (
     CategorySerializer, ItemSerializer, ItemVariantSerializer,
-    StockLedgerEntrySerializer, StockAdjustmentSerializer, ProductPriceHistorySerializer
+    StockLedgerEntrySerializer, StockAdjustmentSerializer, ProductPriceHistorySerializer,
+    StockAdjustmentRequestSerializer, CreateStockAdjustmentInputSerializer,
+    PhysicalStockAuditSerializer, CreatePhysicalStockAuditInputSerializer
 )
-from inventory.services import StockService
+from inventory.services import StockService, StockAdjustmentService, StockAuditService
 from inventory.reports import InventoryReportService
 from inventory.permissions import IsInventoryManagerOrOwner
 from inventory.import_service import ProductImportParser
@@ -381,3 +386,104 @@ class DeadStockReportView(ShopContextMixin, APIView):
         days = int(request.query_params.get('days', 30))
         report = InventoryReportService.get_dead_stock_items(shop.id, days=days)
         return Response(report)
+
+
+class StockAdjustmentViewSet(ShopContextMixin, viewsets.ModelViewSet):
+    serializer_class = StockAdjustmentRequestSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        shop = self.get_shop()
+        if not shop:
+            return StockAdjustmentRequest.objects.none()
+        return StockAdjustmentRequest.objects.filter(shop=shop).select_related('item', 'variant', 'requested_by', 'reviewed_by')
+
+    def create(self, request, *args, **kwargs):
+        shop = self.get_shop()
+        serializer = CreateStockAdjustmentInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+
+        item = get_object_or_404(Item, id=d['item_id'], shop=shop)
+        variant = None
+        if d.get('variant_id'):
+            variant = get_object_or_404(ItemVariant, id=d['variant_id'], item=item)
+
+        is_owner_or_mgr = self.check_manager_or_owner(shop)
+        adj = StockAdjustmentService.create_adjustment(
+            shop=shop,
+            item=item,
+            variant=variant,
+            quantity_delta=d['quantity_delta'],
+            reason=d['reason'],
+            notes=d['notes'],
+            user=request.user,
+            is_owner_or_manager=is_owner_or_mgr
+        )
+        return Response(StockAdjustmentRequestSerializer(adj).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    def approve(self, request, pk=None):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            raise exceptions.PermissionDenied("Only shop owners and managers can approve stock adjustments.")
+        adj = self.get_object()
+        approved = StockAdjustmentService.approve_adjustment(adj, request.user)
+        return Response(StockAdjustmentRequestSerializer(approved).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='reject')
+    def reject(self, request, pk=None):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            raise exceptions.PermissionDenied("Only shop owners and managers can reject stock adjustments.")
+        adj = self.get_object()
+        reason = request.data.get('reason', '')
+        rejected = StockAdjustmentService.reject_adjustment(adj, reason, request.user)
+        return Response(StockAdjustmentRequestSerializer(rejected).data, status=status.HTTP_200_OK)
+
+
+class PhysicalStockAuditViewSet(ShopContextMixin, viewsets.ModelViewSet):
+    serializer_class = PhysicalStockAuditSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        shop = self.get_shop()
+        if not shop:
+            return PhysicalStockAudit.objects.none()
+        return PhysicalStockAudit.objects.filter(shop=shop).prefetch_related('items__item', 'items__variant').select_related('started_by', 'approved_by')
+
+    def create(self, request, *args, **kwargs):
+        shop = self.get_shop()
+        serializer = CreatePhysicalStockAuditInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+
+        items_counts = []
+        for raw_item in d['items']:
+            item = get_object_or_404(Item, id=raw_item['item_id'], shop=shop)
+            variant = None
+            if raw_item.get('variant_id'):
+                variant = get_object_or_404(ItemVariant, id=raw_item['variant_id'], item=item)
+            items_counts.append({
+                'item': item,
+                'variant': variant,
+                'counted_quantity': int(raw_item['counted_quantity'])
+            })
+
+        audit = StockAuditService.create_audit(
+            shop=shop,
+            user=request.user,
+            items_counts=items_counts,
+            notes=d.get('notes', '')
+        )
+        return Response(PhysicalStockAuditSerializer(audit).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    def approve(self, request, pk=None):
+        shop = self.get_shop()
+        if not self.check_manager_or_owner(shop):
+            raise exceptions.PermissionDenied("Only shop owners and managers can approve physical stock audits.")
+        audit = self.get_object()
+        approved = StockAuditService.approve_audit(audit, request.user)
+        return Response(PhysicalStockAuditSerializer(approved).data, status=status.HTTP_200_OK)
+

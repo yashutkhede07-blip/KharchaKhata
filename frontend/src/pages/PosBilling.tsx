@@ -946,6 +946,11 @@ export const PosBilling: React.FC = () => {
                   Stock Restored & Udhaar Reversed
                 </span>
               )}
+              {(completedBill as any).has_stock_conflict && (
+                <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                  ⚠️ Offline Stock Conflict Flagged
+                </span>
+              )}
             </div>
 
             <div className="p-3 bg-background border border-border rounded-xl space-y-1.5 text-xs">

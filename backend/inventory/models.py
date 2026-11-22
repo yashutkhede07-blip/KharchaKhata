@@ -251,3 +251,133 @@ class StockLedgerEntry(UUIDModel, TimeStampedModel):
 
     def delete(self, *args, **kwargs):
         raise ValueError("StockLedgerEntry is immutable and cannot be deleted.")
+
+
+class StockAdjustmentStatus(models.TextChoices):
+    PENDING = 'PENDING', 'Pending Approval'
+    APPROVED = 'APPROVED', 'Approved'
+    REJECTED = 'REJECTED', 'Rejected'
+
+
+class StockAdjustmentRequest(ShopScopedModel):
+    """
+    STCK-06: Adjustments for damage, theft, or count correction.
+    Cashiers require owner approval (status=PENDING).
+    Owners and managers are auto-approved immediately.
+    """
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name='adjustment_requests'
+    )
+    variant = models.ForeignKey(
+        ItemVariant,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='adjustment_requests'
+    )
+    quantity_delta = models.IntegerField(help_text="Negative for damage/theft reduction, positive for surplus")
+    reason = models.CharField(
+        max_length=30,
+        choices=[
+            (StockMovementReason.DAMAGE, 'Damaged or Expired'),
+            (StockMovementReason.THEFT, 'Missing or Theft'),
+            (StockMovementReason.ADJUSTMENT_COUNT, 'Inventory Count Adjustment'),
+        ]
+    )
+    notes = models.TextField(help_text="Mandatory reason notes")
+    status = models.CharField(
+        max_length=20,
+        choices=StockAdjustmentStatus.choices,
+        default=StockAdjustmentStatus.PENDING
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='stock_adjustments_requested'
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='stock_adjustments_reviewed'
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        sign = "+" if self.quantity_delta > 0 else ""
+        return f"{self.item.name} {sign}{self.quantity_delta} ({self.reason}) - {self.status}"
+
+
+class StockAuditStatus(models.TextChoices):
+    IN_PROGRESS = 'IN_PROGRESS', 'In Progress'
+    SUBMITTED = 'SUBMITTED', 'Submitted for Review'
+    APPROVED = 'APPROVED', 'Approved & Reconciled'
+    CANCELLED = 'CANCELLED', 'Cancelled'
+
+
+class PhysicalStockAudit(ShopScopedModel):
+    """
+    STCK-07: Physical stock take session with discrepancy variance computation.
+    """
+    status = models.CharField(
+        max_length=20,
+        choices=StockAuditStatus.choices,
+        default=StockAuditStatus.IN_PROGRESS
+    )
+    notes = models.TextField(blank=True, default='')
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='stock_audits_started'
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='stock_audits_approved'
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Stock Audit {self.id.hex[:8]} - {self.status} ({self.shop.name})"
+
+
+class PhysicalStockAuditItem(UUIDModel, TimeStampedModel):
+    audit = models.ForeignKey(
+        PhysicalStockAudit,
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name='audit_records'
+    )
+    variant = models.ForeignKey(
+        ItemVariant,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='audit_records'
+    )
+    system_quantity = models.IntegerField()
+    counted_quantity = models.IntegerField()
+    variance_quantity = models.IntegerField(help_text="counted_quantity - system_quantity")
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.item.name}: sys={self.system_quantity}, counted={self.counted_quantity}, var={self.variance_quantity}"
+

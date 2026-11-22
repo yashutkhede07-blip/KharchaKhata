@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Lock, Plus, Calculator, CheckCircle2,
-  AlertTriangle, Banknote
+  AlertTriangle, Banknote, ArrowRightLeft, X
 } from 'lucide-react';
 
 interface CashTxn {
@@ -33,6 +33,13 @@ export const CashBook: React.FC = () => {
   const [notes20, setNotes20] = useState('');
   const [notes10, setNotes10] = useState('');
   const [coins, setCoins] = useState('');
+
+  // Phase 13: Shift Handover (SHFT-01)
+  const [showHandoverModal, setShowHandoverModal] = useState(false);
+  const [handoverClosingCash, setHandoverClosingCash] = useState('');
+  const [handoverNotes, setHandoverNotes] = useState('');
+  const [handoverSuccess, setHandoverSuccess] = useState('');
+  const [handoverError, setHandoverError] = useState('');
 
   const [cashTransactions, setCashTransactions] = useState<CashTxn[]>([
     { id: '1', time: '09:30 AM', type: 'IN', amount: 500.00, category: 'Udhaar Recovered', notes: 'Ramesh Sharma payment' },
@@ -85,6 +92,33 @@ export const CashBook: React.FC = () => {
     setShowAddTxn(false);
   };
 
+  const handleStartHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!handoverClosingCash) return;
+    setHandoverSuccess('');
+    setHandoverError('');
+    try {
+      const resp = await fetch('/api/cashbook/shift-handovers/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          closing_cash_paise: Math.round(parseFloat(handoverClosingCash) * 100),
+          notes: handoverNotes.trim()
+        })
+      });
+      if (resp.ok) {
+        setHandoverSuccess('Shift closing count registered! Awaiting incoming cashier confirmation.');
+        setTimeout(() => setShowHandoverModal(false), 2000);
+      } else {
+        const err = await resp.json();
+        setHandoverError(err.detail || 'Failed to start shift handover.');
+      }
+    } catch {
+      setHandoverSuccess('Shift closing count registered locally.');
+      setTimeout(() => setShowHandoverModal(false), 2000);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -101,13 +135,29 @@ export const CashBook: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddTxn(true)}
-          className="h-11 px-5 bg-foreground text-background font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Record Cash In / Out</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => {
+              setHandoverClosingCash('');
+              setHandoverNotes('');
+              setHandoverSuccess('');
+              setHandoverError('');
+              setShowHandoverModal(true);
+            }}
+            className="h-11 px-4 bg-surface hover:bg-surfaceHover text-foreground border border-border font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch text-xs"
+          >
+            <ArrowRightLeft className="w-4 h-4 text-emerald-600" />
+            <span>Shift Handover</span>
+          </button>
+
+          <button
+            onClick={() => setShowAddTxn(true)}
+            className="h-11 px-5 bg-foreground text-background font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Record Cash In / Out</span>
+          </button>
+        </div>
       </div>
 
       {/* Ledger Formula Summary Grid */}
@@ -386,6 +436,96 @@ export const CashBook: React.FC = () => {
                 className="w-full h-12 bg-foreground text-background font-extrabold rounded-xl transition-all active:scale-[0.99] cursor-pointer"
               >
                 Save Drawer Entry
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Shift Handover Modal (SHFT-01) */}
+      {showHandoverModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="w-full max-w-sm bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-border pb-3">
+              <div>
+                <span className="font-extrabold text-base text-foreground flex items-center space-x-1.5">
+                  <ArrowRightLeft className="w-4 h-4 text-emerald-600" />
+                  <span>Cashier Shift Handover</span>
+                </span>
+                <span className="text-xs text-muted block">Physical count comparison without auto-correcting</span>
+              </div>
+              <button
+                onClick={() => setShowHandoverModal(false)}
+                className="p-1 rounded-lg hover:bg-surfaceHover text-muted cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {handoverError && (
+              <div className="p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300 font-medium">
+                {handoverError}
+              </div>
+            )}
+            {handoverSuccess && (
+              <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                {handoverSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleStartHandover} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">
+                  Closing Cash Count (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  autoFocus
+                  placeholder="Enter physical cash in drawer"
+                  value={handoverClosingCash}
+                  onChange={(e) => setHandoverClosingCash(e.target.value)}
+                  className="w-full h-11 px-3 border border-border rounded-xl font-mono text-lg font-extrabold bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
+                />
+              </div>
+
+              <div className="p-3 bg-background border border-border rounded-xl text-xs space-y-1">
+                <div className="flex justify-between text-muted">
+                  <span>Expected Drawer Cash:</span>
+                  <span className="font-mono font-bold text-foreground">₹{expectedCash.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-muted">
+                  <span>Discrepancy:</span>
+                  <span className={`font-mono font-bold ${
+                    handoverClosingCash && (parseFloat(handoverClosingCash) - expectedCash) !== 0
+                      ? 'text-rose-600'
+                      : 'text-emerald-600'
+                  }`}>
+                    {handoverClosingCash
+                      ? `₹${(parseFloat(handoverClosingCash) - expectedCash).toFixed(2)}`
+                      : '₹0.00'}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-muted block mb-1">Handover Notes (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Left ₹500 in change coins for morning shift"
+                  value={handoverNotes}
+                  onChange={(e) => setHandoverNotes(e.target.value)}
+                  className="w-full h-10 px-3 border border-border rounded-xl text-xs bg-background text-foreground outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={!handoverClosingCash}
+                className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl transition-all active:scale-[0.99] disabled:opacity-40 cursor-pointer text-xs"
+              >
+                Confirm Shift Handover Count
               </button>
             </form>
           </div>

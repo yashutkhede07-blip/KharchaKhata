@@ -143,12 +143,26 @@ class SyncEngineService:
     @staticmethod
     def _handle_bill_create(shop, device_id, data, user):
         """Create bill through BillingService (handles its own idempotency by bill_number)."""
+        items_data = data.get('items', [])
+        # SYNC-11: Detect offline stock conflicts if stock was already insufficient
+        has_stock_conflict = False
+        from inventory.services import StockService
+        for it in items_data:
+            item_id = it.get('item_id')
+            variant_id = it.get('variant_id')
+            qty = it.get('quantity', 1)
+            if item_id:
+                current_stock = StockService.get_current_stock(item_id, variant_id)
+                if current_stock < qty:
+                    has_stock_conflict = True
+                    break
+
         bill_data = {
             'device_id': device_id,
             'bill_number': data.get('bill_number'),
             'local_sequence': data.get('local_sequence'),
             'payment_mode': data.get('payment_mode', 'CASH'),
-            'items': data.get('items', []),
+            'items': items_data,
             'discount_paise': data.get('discount_paise', 0),
             'tax_paise': data.get('tax_paise', 0),
             'cash_amount_paise': data.get('cash_amount_paise', 0),
@@ -157,7 +171,21 @@ class SyncEngineService:
             'customer_id': data.get('customer_id'),
             'notes': data.get('notes', ''),
         }
-        BillingService.create_bill_atomic(shop=shop, user=user, validated_data=bill_data)
+        bill, _ = BillingService.create_bill_atomic(shop=shop, user=user, validated_data=bill_data)
+
+        if has_stock_conflict and bill:
+            bill.has_stock_conflict = True
+            bill.save(update_fields=['has_stock_conflict', 'updated_at'])
+            from audit.models import AuditLogEntry, AuditAction
+            AuditLogEntry.objects.create(
+                shop=shop,
+                user=user,
+                model_name='Bill',
+                record_id=str(bill.id),
+                action=AuditAction.STOCK_CONFLICT,
+                new_values={'has_stock_conflict': True, 'bill_number': bill.bill_number},
+                notes=f"Stock conflict on bill {bill.bill_number}: sold with insufficient available stock offline."
+            )
 
     @staticmethod
     def _handle_customer_ledger_create(shop, data, user):

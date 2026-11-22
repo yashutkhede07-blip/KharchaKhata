@@ -54,7 +54,7 @@ class BillSerializer(serializers.ModelSerializer):
             'cash_amount_paise', 'upi_amount_paise', 'udhaar_amount_paise',
             'status', 'notes', 'created_by', 'created_by_phone',
             'cancelled_at', 'cancelled_by', 'cancellation_reason',
-            'reprint_count', 'resend_count',
+            'reprint_count', 'resend_count', 'has_stock_conflict',
             'items', 'wa_me_url', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_by', 'created_at', 'updated_at']

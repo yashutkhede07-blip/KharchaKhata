@@ -9,8 +9,13 @@ from rest_framework.response import Response
 
 from shops.models import Shop, ShopMember, Role
 from billing.models import Bill, PaymentMode, BillStatus
-from cashbook.models import CashBookDay, CashBookEntry, CashEntryType
-from cashbook.serializers import CashBookDaySerializer, CashBookEntrySerializer
+from cashbook.models import CashBookDay, CashBookEntry, CashEntryType, ShiftHandover, ShiftHandoverStatus
+from cashbook.serializers import (
+    CashBookDaySerializer, CashBookEntrySerializer,
+    ShiftHandoverSerializer, StartShiftHandoverInputSerializer, CompleteShiftHandoverInputSerializer
+)
+from cashbook.services import ShiftHandoverService
+from rest_framework.decorators import action
 
 class ShopContextMixin:
     def get_shop(self):
@@ -162,6 +167,42 @@ class CloseCashBookView(ShopContextMixin, APIView):
         day.save()
 
         return Response(CashBookDaySerializer(day).data)
+
+
+class ShiftHandoverViewSet(ShopContextMixin, viewsets.ModelViewSet):
+    serializer_class = ShiftHandoverSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        shop = self.get_shop()
+        if not shop:
+            return ShiftHandover.objects.none()
+        return ShiftHandover.objects.filter(shop=shop).select_related('closing_cashier', 'opening_cashier')
+
+    def create(self, request, *args, **kwargs):
+        shop = self.get_shop()
+        serializer = StartShiftHandoverInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        handover = ShiftHandoverService.start_handover(
+            shop=shop,
+            closing_user=request.user,
+            closing_cash_paise=serializer.validated_data['closing_cash_paise'],
+            notes=serializer.validated_data.get('notes', '')
+        )
+        return Response(ShiftHandoverSerializer(handover).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='complete')
+    def complete(self, request, pk=None):
+        handover = self.get_object()
+        serializer = CompleteShiftHandoverInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        completed = ShiftHandoverService.complete_handover(
+            handover=handover,
+            opening_user=request.user,
+            opening_cash_paise=serializer.validated_data['opening_cash_paise']
+        )
+        return Response(ShiftHandoverSerializer(completed).data, status=status.HTTP_200_OK)
+
 
 
 class CashBookHistoryView(ShopContextMixin, APIView):

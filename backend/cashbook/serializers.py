@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from cashbook.models import CashBookDay, CashBookEntry, CashEntryType
+from cashbook.models import CashBookDay, CashBookEntry, CashEntryType, ShiftHandover, ShiftHandoverStatus
 
 class CashBookEntrySerializer(serializers.ModelSerializer):
     created_by_phone = serializers.CharField(source='created_by.phone', read_only=True)
@@ -28,3 +28,33 @@ class CashBookDaySerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_at', 'updated_at']
+
+
+class ShiftHandoverSerializer(serializers.ModelSerializer):
+    closing_cashier_phone = serializers.CharField(source='closing_cashier.phone', read_only=True)
+    opening_cashier_phone = serializers.CharField(source='opening_cashier.phone', read_only=True, default=None)
+
+    class Meta:
+        model = ShiftHandover
+        fields = [
+            'id', 'shop', 'closing_cashier', 'closing_cashier_phone',
+            'opening_cashier', 'opening_cashier_phone',
+            'expected_cash_paise', 'closing_cash_paise', 'opening_cash_paise',
+            'closing_discrepancy_paise', 'handover_discrepancy_paise',
+            'status', 'notes', 'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'shop', 'closing_cashier', 'opening_cashier',
+            'expected_cash_paise', 'closing_discrepancy_paise', 'handover_discrepancy_paise',
+            'status', 'created_at', 'updated_at'
+        ]
+
+
+class StartShiftHandoverInputSerializer(serializers.Serializer):
+    closing_cash_paise = serializers.IntegerField(min_value=0)
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CompleteShiftHandoverInputSerializer(serializers.Serializer):
+    opening_cash_paise = serializers.IntegerField(min_value=0)
+

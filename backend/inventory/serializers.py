@@ -1,6 +1,9 @@
 from django.db.models import Sum
 from rest_framework import serializers
-from inventory.models import Category, Item, ItemVariant, StockLedgerEntry, StockMovementReason, ProductPriceHistory
+from inventory.models import (
+    Category, Item, ItemVariant, StockLedgerEntry, StockMovementReason, ProductPriceHistory,
+    StockAdjustmentRequest, PhysicalStockAudit, PhysicalStockAuditItem
+)
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -121,3 +124,68 @@ class StockAdjustmentSerializer(serializers.Serializer):
     unit_cost_paise = serializers.IntegerField(default=0, min_value=0)
     reference_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
     notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class StockAdjustmentRequestSerializer(serializers.ModelSerializer):
+    item_name = serializers.CharField(source='item.name', read_only=True)
+    variant_name = serializers.CharField(source='variant.name', read_only=True, default=None)
+    requested_by_phone = serializers.CharField(source='requested_by.phone', read_only=True)
+    reviewed_by_phone = serializers.CharField(source='reviewed_by.phone', read_only=True, default=None)
+
+    class Meta:
+        model = StockAdjustmentRequest
+        fields = [
+            'id', 'shop', 'item', 'item_name', 'variant', 'variant_name',
+            'quantity_delta', 'reason', 'notes', 'status',
+            'requested_by', 'requested_by_phone', 'reviewed_by', 'reviewed_by_phone',
+            'reviewed_at', 'rejection_reason', 'created_at'
+        ]
+        read_only_fields = [
+            'id', 'shop', 'status', 'requested_by', 'requested_by_phone',
+            'reviewed_by', 'reviewed_by_phone', 'reviewed_at', 'rejection_reason', 'created_at'
+        ]
+
+
+class CreateStockAdjustmentInputSerializer(serializers.Serializer):
+    item_id = serializers.UUIDField()
+    variant_id = serializers.UUIDField(required=False, allow_null=True)
+    quantity_delta = serializers.IntegerField()
+    reason = serializers.ChoiceField(choices=[
+        (StockMovementReason.DAMAGE, 'DAMAGE'),
+        (StockMovementReason.THEFT, 'THEFT'),
+        (StockMovementReason.ADJUSTMENT_COUNT, 'ADJUSTMENT_COUNT'),
+    ])
+    notes = serializers.CharField(min_length=3, max_length=500)
+
+
+class PhysicalStockAuditItemSerializer(serializers.ModelSerializer):
+    item_name = serializers.CharField(source='item.name', read_only=True)
+    variant_name = serializers.CharField(source='variant.name', read_only=True, default=None)
+
+    class Meta:
+        model = PhysicalStockAuditItem
+        fields = [
+            'id', 'item', 'item_name', 'variant', 'variant_name',
+            'system_quantity', 'counted_quantity', 'variance_quantity'
+        ]
+        read_only_fields = fields
+
+
+class PhysicalStockAuditSerializer(serializers.ModelSerializer):
+    items = PhysicalStockAuditItemSerializer(many=True, read_only=True)
+    started_by_phone = serializers.CharField(source='started_by.phone', read_only=True)
+    approved_by_phone = serializers.CharField(source='approved_by.phone', read_only=True, default=None)
+
+    class Meta:
+        model = PhysicalStockAudit
+        fields = [
+            'id', 'shop', 'status', 'notes', 'started_by', 'started_by_phone',
+            'approved_by', 'approved_by_phone', 'approved_at', 'items', 'created_at'
+        ]
+        read_only_fields = ['id', 'shop', 'status', 'started_by', 'approved_by', 'approved_at', 'created_at']
+
+
+class CreatePhysicalStockAuditInputSerializer(serializers.Serializer):
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
+    items = serializers.ListField(child=serializers.DictField(), min_length=1)
+
