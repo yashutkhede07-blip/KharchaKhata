@@ -130,9 +130,9 @@
 
 ---
 
-### Phase 14: Expenses, Comprehensive Audit Trail & Verification (Active 🚀)
+### Phase 14: Expenses, Comprehensive Audit Trail & Verification (Completed ✅)
 **Goal:** Track shop operational expenses feeding net profit reports, provide complete immutable audit trail coverage across discounts, price updates, returns, cancellations, stock adjustments, and staff logins, and build the mandatory automated test suite verifying all new behaviors.  
-**Order:** 6th in delivery  
+**Order:** 6th in delivery — Status: Complete ✅ (All 3 requirements verified)  
 **Requirements:** EXPN-01, AUDT-05, TEST-01  
 **Success Criteria:**
 1. Expenses recorded with category, amount in paise, date, and payment mode; expense totals automatically deduct from gross profit in daily/weekly/monthly P&L reports.

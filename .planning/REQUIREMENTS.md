@@ -105,9 +105,9 @@
 - [x] **SYNC-11**: Stock conflict handling: if two devices sell the last unit offline, server accepts the first sale and flags the second as "stock conflict" for owner resolution; bill is never dropped.
 
 ### 6. Expenses & Comprehensive Audit Log
-- [ ] **EXPN-01**: Shop expenses: track category, amount (paise), date, and payment mode; expense totals feed the P&L profit report.
-- [ ] **AUDT-05**: Immutable audit log covers discounts, price changes, returns, cancels, stock adjustments, and staff logins; audit entries cannot be edited or deleted.
-- [ ] **TEST-01**: Mandatory test suite covering duplicate phone handling, phone validation, sub-string/last-4 search, price history immutability, returns/cancels, concurrent offline sales of last stock unit, and hold/resume idempotency.
+- [x] **EXPN-01**: Shop expenses: track category, amount (paise), date, and payment mode; expense totals feed the P&L profit report.
+- [x] **AUDT-05**: Immutable audit log covers discounts, price changes, returns, cancels, stock adjustments, and staff logins; audit entries cannot be edited or deleted.
+- [x] **TEST-01**: Mandatory test suite covering duplicate phone handling, phone validation, sub-string/last-4 search, price history immutability, returns/cancels, concurrent offline sales of last stock unit, and hold/resume idempotency.
 
 ---
 
