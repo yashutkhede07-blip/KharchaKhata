@@ -142,6 +142,24 @@ class VerifyOTPView(APIView):
             ip_address=ip
         )
 
+        # AUDT-05: Staff login audit trail
+        try:
+            from audit.models import AuditLogEntry, AuditAction
+            from shops.models import Shop
+            user_shops = Shop.objects.filter(owner=user) | Shop.objects.filter(members__user=user)
+            for s in user_shops.distinct():
+                AuditLogEntry.objects.create(
+                    shop=s,
+                    user=user,
+                    model_name='User',
+                    record_id=str(user.id),
+                    action=AuditAction.STAFF_LOGIN,
+                    new_values={'device_id': device_id, 'device_name': device_name, 'ip': ip},
+                    notes='Staff logged in via OTP'
+                )
+        except Exception:
+            pass
+
         return Response({
             'tokens': tokens,
             'user': UserSerializer(user).data

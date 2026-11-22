@@ -99,3 +99,56 @@ class ShiftHandover(ShopScopedModel):
     def __str__(self):
         return f"Shift Handover {self.id.hex[:8]} - {self.closing_cashier.phone} ({self.status})"
 
+
+class ExpenseCategory(models.TextChoices):
+    RENT = 'RENT', 'Rent'
+    UTILITIES = 'UTILITIES', 'Electricity / Water / Gas'
+    SALARY = 'SALARY', 'Staff Salary / Wages'
+    SUPPLIES = 'SUPPLIES', 'Shop Supplies / Packaging'
+    TEA_SNACKS = 'TEA_SNACKS', 'Tea & Refreshments'
+    REPAIRS = 'REPAIRS', 'Repairs & Maintenance'
+    TRANSPORT = 'TRANSPORT', 'Transport / Delivery'
+    OTHER = 'OTHER', 'Other Expense'
+
+
+class ExpensePaymentMode(models.TextChoices):
+    CASH = 'CASH', 'Cash'
+    UPI = 'UPI', 'UPI'
+    BANK_TRANSFER = 'BANK_TRANSFER', 'Bank Transfer'
+    CHEQUE = 'CHEQUE', 'Cheque'
+    OTHER = 'OTHER', 'Other'
+
+
+class Expense(ShopScopedModel):
+    """
+    EXPN-01: Shop expenses tracking.
+    Feeds daily/weekly/monthly P&L profit reports (deducted from gross profit).
+    """
+    category = models.CharField(max_length=50, choices=ExpenseCategory.choices, default=ExpenseCategory.OTHER)
+    amount_paise = models.BigIntegerField(help_text="Amount in paise (integer)")
+    date = models.DateField(db_index=True)
+    payment_mode = models.CharField(
+        max_length=30,
+        choices=ExpensePaymentMode.choices,
+        default=ExpensePaymentMode.CASH
+    )
+    notes = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='expenses_created'
+    )
+
+    class Meta:
+        ordering = ['-date', '-created_at']
+        indexes = [
+            models.Index(fields=['shop', 'date']),
+            models.Index(fields=['shop', 'category']),
+        ]
+
+    def __str__(self):
+        return f"{self.category} ₹{self.amount_paise / 100:.2f} on {self.date}"
+
+

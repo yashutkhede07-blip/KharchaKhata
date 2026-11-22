@@ -9,10 +9,14 @@ from rest_framework.response import Response
 
 from shops.models import Shop, ShopMember, Role
 from billing.models import Bill, PaymentMode, BillStatus
-from cashbook.models import CashBookDay, CashBookEntry, CashEntryType, ShiftHandover, ShiftHandoverStatus
+from cashbook.models import (
+    CashBookDay, CashBookEntry, CashEntryType, ShiftHandover, ShiftHandoverStatus,
+    Expense, ExpenseCategory, ExpensePaymentMode
+)
 from cashbook.serializers import (
     CashBookDaySerializer, CashBookEntrySerializer,
-    ShiftHandoverSerializer, StartShiftHandoverInputSerializer, CompleteShiftHandoverInputSerializer
+    ShiftHandoverSerializer, StartShiftHandoverInputSerializer, CompleteShiftHandoverInputSerializer,
+    ExpenseSerializer, CreateExpenseInputSerializer
 )
 from cashbook.services import ShiftHandoverService
 from rest_framework.decorators import action
@@ -212,3 +216,63 @@ class CashBookHistoryView(ShopContextMixin, APIView):
         shop = self.get_shop()
         days = CashBookDay.objects.filter(shop=shop).order_by('-date')[:30]
         return Response(CashBookDaySerializer(days, many=True).data)
+
+
+class ExpenseViewSet(ShopContextMixin, viewsets.ModelViewSet):
+    """
+    EXPN-01: Shop expenses CRUD.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = ExpenseSerializer
+
+    def get_queryset(self):
+        shop = self.get_shop()
+        if not shop:
+            return Expense.objects.none()
+        qs = Expense.objects.filter(shop=shop).select_related('created_by')
+        date_from = self.request.query_params.get('date_from')
+        date_to = self.request.query_params.get('date_to')
+        category = self.request.query_params.get('category')
+        if date_from:
+            qs = qs.filter(date__gte=date_from)
+        if date_to:
+            qs = qs.filter(date__lte=date_to)
+        if category:
+            qs = qs.filter(category=category)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        shop = self.get_shop()
+        serializer = CreateExpenseInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        expense_date = data.get('date') or timezone.now().date()
+
+        expense = Expense.objects.create(
+            shop=shop,
+            category=data['category'],
+            amount_paise=data['amount_paise'],
+            date=expense_date,
+            payment_mode=data.get('payment_mode', ExpensePaymentMode.CASH),
+            notes=data.get('notes', ''),
+            created_by=request.user
+        )
+
+        # If paid via Cash, automatically record cashbook entry so cash drawer balances
+        if expense.payment_mode == ExpensePaymentMode.CASH:
+            day, _ = CashBookDay.objects.get_or_create(
+                shop=shop,
+                date=expense_date,
+                defaults={'opening_cash_paise': 0}
+            )
+            CashBookEntry.objects.create(
+                shop=shop,
+                cashbook_day=day,
+                entry_type=CashEntryType.CASH_OUT,
+                amount_paise=expense.amount_paise,
+                reason=f"Expense ({expense.get_category_display()}): {expense.notes or 'No notes'}",
+                created_by=request.user
+            )
+
+        return Response(ExpenseSerializer(expense).data, status=status.HTTP_201_CREATED)
+

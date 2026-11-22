@@ -22,6 +22,8 @@ class AuditAction(models.TextChoices):
     STOCK_AUDIT_APPROVED = 'STOCK_AUDIT_APPROVED', 'Physical Stock Audit Approved'
     SHIFT_HANDOVER = 'SHIFT_HANDOVER', 'Shift Handover Recorded'
     STOCK_CONFLICT = 'STOCK_CONFLICT', 'Stock Conflict Detected'
+    PRICE_CHANGED = 'PRICE_CHANGED', 'Price Changed'
+    STAFF_LOGIN = 'STAFF_LOGIN', 'Staff Login'
 
 
 class AuditLogEntry(UUIDModel, TimeStampedModel):

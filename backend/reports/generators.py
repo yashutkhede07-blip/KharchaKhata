@@ -39,6 +39,9 @@ class ExcelReportGenerator:
             ("Cost of Goods Sold (COGS)", data['formatted_cost']),
             ("Gross Profit", data['formatted_gross_profit']),
             ("Gross Margin %", f"{data['margin_percentage']}%"),
+            ("Operational Expenses", data['formatted_expenses']),
+            ("Net Profit", data['formatted_net_profit']),
+            ("Net Margin %", f"{data['net_margin_percentage']}%"),
         ]
 
         ws.cell(row=start_row, column=1, value="Metric").fill = header_fill
@@ -112,6 +115,9 @@ class PdfReportGenerator:
             ["Cost of Goods Sold", data['formatted_cost']],
             ["Gross Profit", data['formatted_gross_profit']],
             ["Gross Margin %", f"{data['margin_percentage']}%"],
+            ["Operational Expenses", data['formatted_expenses']],
+            ["Net Profit", data['formatted_net_profit']],
+            ["Net Margin %", f"{data['net_margin_percentage']}%"],
         ]
 
         t = Table(table_data, colWidths=[240, 200])
@@ -124,6 +130,8 @@ class PdfReportGenerator:
             ('GRID', (0, 0), (-1, -1), 1, colors.HexColor('#CCCCCC')),
             ('BACKGROUND', (0, 4), (1, 4), colors.HexColor('#EBF1F5')),
             ('FONTNAME', (0, 4), (1, 4), 'Helvetica-Bold'),
+            ('BACKGROUND', (0, 7), (1, 7), colors.HexColor('#D5E8D4')),
+            ('FONTNAME', (0, 7), (1, 7), 'Helvetica-Bold'),
         ]))
         elements.append(t)
         elements.append(Spacer(1, 20))

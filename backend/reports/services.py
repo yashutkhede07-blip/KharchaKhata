@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.db.models import Sum, F, Count, Q
 from billing.models import Bill, BillItem, BillStatus
 from inventory.models import Item
+from cashbook.models import Expense
 
 
 def format_rupees(paise):
@@ -60,6 +61,17 @@ class ReportCalculationService:
         gross_profit_paise = total_sales_paise - total_cost_paise
         margin_percentage = (gross_profit_paise / total_sales_paise * 100) if total_sales_paise > 0 else 0.0
 
+        # EXPN-01: Expenses feed P&L net profit report
+        expenses_qs = Expense.objects.filter(shop=shop)
+        if date_from:
+            expenses_qs = expenses_qs.filter(date__gte=date_from)
+        if date_to:
+            expenses_qs = expenses_qs.filter(date__lte=date_to)
+
+        total_expenses_paise = expenses_qs.aggregate(total=Sum('amount_paise'))['total'] or 0
+        net_profit_paise = gross_profit_paise - total_expenses_paise
+        net_margin_percentage = (net_profit_paise / total_sales_paise * 100) if total_sales_paise > 0 else 0.0
+
         return {
             'date_from': str(date_from) if date_from else None,
             'date_to': str(date_to) if date_to else None,
@@ -68,9 +80,14 @@ class ReportCalculationService:
             'total_cost_paise': total_cost_paise,
             'gross_profit_paise': gross_profit_paise,
             'margin_percentage': round(margin_percentage, 2),
+            'total_expenses_paise': total_expenses_paise,
+            'net_profit_paise': net_profit_paise,
+            'net_margin_percentage': round(net_margin_percentage, 2),
             'formatted_sales': format_rupees(total_sales_paise),
             'formatted_cost': format_rupees(total_cost_paise),
             'formatted_gross_profit': format_rupees(gross_profit_paise),
+            'formatted_expenses': format_rupees(total_expenses_paise),
+            'formatted_net_profit': format_rupees(net_profit_paise),
         }
 
     @staticmethod

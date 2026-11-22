@@ -20,6 +20,7 @@ from inventory.services import StockService, StockAdjustmentService, StockAuditS
 from inventory.reports import InventoryReportService
 from inventory.permissions import IsInventoryManagerOrOwner
 from inventory.import_service import ProductImportParser
+from audit.models import AuditLogEntry, AuditAction
 
 
 class ShopContextMixin:
@@ -141,6 +142,17 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
                 changed_by=self.request.user if self.request.user.is_authenticated else None,
                 notes=self.request.data.get('price_change_note', 'Price updated via API')
             )
+            # AUDT-05: Price change audit log
+            AuditLogEntry.objects.create(
+                shop=shop,
+                user=self.request.user if self.request.user.is_authenticated else None,
+                model_name='Item',
+                record_id=str(item.id),
+                action=AuditAction.PRICE_CHANGED,
+                old_values={'selling_price_paise': old_price},
+                new_values={'selling_price_paise': new_price},
+                notes=self.request.data.get('price_change_note', f'Price updated from {old_price} to {new_price}')
+            )
 
     def perform_destroy(self, instance):
         if not self.check_manager_or_owner(instance.shop):
@@ -218,6 +230,17 @@ class ItemVariantViewSet(ShopContextMixin, viewsets.ModelViewSet):
                 new_price_paise=new_price,
                 changed_by=self.request.user if self.request.user.is_authenticated else None,
                 notes=self.request.data.get('price_change_note', 'Variant price updated')
+            )
+            # AUDT-05: Variant price change audit log
+            AuditLogEntry.objects.create(
+                shop=variant.shop,
+                user=self.request.user if self.request.user.is_authenticated else None,
+                model_name='ItemVariant',
+                record_id=str(variant.id),
+                action=AuditAction.PRICE_CHANGED,
+                old_values={'selling_price_paise': old_price or variant.item.selling_price_paise},
+                new_values={'selling_price_paise': new_price},
+                notes=self.request.data.get('price_change_note', f'Variant price updated to {new_price}')
             )
 
     def perform_destroy(self, instance):
