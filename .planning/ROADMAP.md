@@ -137,19 +137,20 @@
 
 ---
 
-## Milestone 3: Tenant Isolation, Device Limits & Subscription Hardening (v1.2) — 🚀 ACTIVE
+## Milestone 3: Tenant Isolation, Device Limits & Subscription Hardening (v1.2) — ✅ COMPLETED
 
-### Phase 15: Tenant Isolation, Device Limits & Subscription Security (Active 🚀)
+### Phase 15: Tenant Isolation, Device Limits & Subscription Security (Completed ✅)
 **Goal:** Deliver strict tenant isolation (shop-scoped logins, platform admin allowlist & 2FA), device limit (max 2 active devices per login via `DeviceSession`, 3rd device block, 30-day expiry, 15-min access tokens, hashed session tokens, revoke support), subscription-based access (trial, active, grace, expired read-only 403 write guard, suspended login block, Plan limits editable in admin, idempotent webhook processing), security hardening (5-min/3-attempt OTP lockout, rate limiting on login/OTP, E.164 masked, hashed tokens, immutable audit logging), and mandatory test suite.  
-**Order:** 1st in delivery  
+**Order:** 1st in delivery — Status: Complete ✅ (All 5 requirement areas & 9 mandatory tests verified)  
 **Requirements:** SEC-01 (Tenant Isolation), SEC-02 (Device Limit & Sessions), SEC-03 (Subscription Access), SEC-04 (Security & Rate Limits), SEC-05 (Mandatory Test Suite)  
 
 **Plans:**
-- **15.1** Tenant isolation & shop-scoped logins: Ensure each login belongs to exactly one shop (except platform admin); enforce tenant isolation on all querysets & permissions; platform admin IP allowlist & password+OTP.
-- **15.2** Device limit & DeviceSession table: Track device sessions with max 2 active devices per login; reject 3rd device; 30-day inactivity expiry; 15-min access token; token rotation with reuse revocation; revocation from settings.
-- **15.3** Subscription-based access & plan limits: Add `SUSPENDED` state; expired read-only write blocker; suspended login blocker; editable Plan limits (max employees, max devices); raw webhook logging & idempotent processing.
-- **15.4** Security & rate limiting: 5-min/3-attempt OTP lockout; phone & IP rate limiting; E.164 phone masking; hashed session/refresh token storage; immutable audit logs for auth events.
-- **15.5** Mandatory automated test suite: Full suite covering 3rd device rejection, logout slot freeing, settings revoke, refresh token reuse revocation, expired shop 403 write guard, suspended shop login block, cross-tenant isolation, OTP lock, and offline outbox validation on revoked device.
+- **15.1** Tenant isolation & shop-scoped logins: Ensure each login belongs to exactly one shop (except platform admin); enforce tenant isolation on all querysets & permissions; platform admin IP allowlist & password+OTP. ✅
+- **15.2** Device limit & DeviceSession table: Track device sessions with max 2 active devices per login; reject 3rd device; 30-day inactivity expiry; 15-min access token; token rotation with reuse revocation; revocation from settings. ✅
+- **15.3** Subscription-based access & plan limits: Add `SUSPENDED` state; expired read-only write blocker; suspended login blocker; editable Plan limits (max employees, max devices); raw webhook logging & idempotent processing. ✅
+- **15.4** Security & rate limiting: 5-min/3-attempt OTP lockout; phone & IP rate limiting; E.164 phone masking; hashed session/refresh token storage; immutable audit logs for auth events. ✅
+- **15.5** Mandatory automated test suite: Full suite covering 3rd device rejection, logout slot freeing, settings revoke, refresh token reuse revocation, expired shop 403 write guard, suspended shop login block, cross-tenant isolation, OTP lock, and offline outbox validation on revoked device. ✅
+
 **Success Criteria:**
 1. Expenses recorded with category, amount in paise, date, and payment mode; expense totals automatically deduct from gross profit in daily/weekly/monthly P&L reports.
 2. Immutable audit trail covers discounts, price changes, returns, cancellations, stock adjustments, and logins; audit records cannot be edited or deleted.
