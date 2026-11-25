@@ -4,13 +4,20 @@ from shops.models import Shop, ShopMember
 
 class EnforceSubscriptionStatus(permissions.BasePermission):
     """
-    SUBS-07, SUBS-08, SUBS-09:
-    Allows SAFE methods (GET, HEAD, OPTIONS) always (90-day read-only data retention).
-    Blocks mutating methods (POST, PUT, PATCH, DELETE) if the subscription has expired
-    and exceeded the 5-day grace period.
+    SUBS-07, SUBS-08, SUBS-09, SEC-03:
+    Allows SAFE methods (GET, HEAD, OPTIONS) and export endpoints.
+    Blocks mutating methods (POST, PUT, PATCH, DELETE) with 403 Forbidden
+    if the subscription has expired and exceeded the 5-day grace period,
+    or if the shop is suspended.
     """
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
+            return True
+
+        if not request.user or not request.user.is_authenticated:
+            return True
+
+        if request.user.is_superuser:
             return True
 
         # Resolve shop
@@ -20,6 +27,13 @@ class EnforceSubscriptionStatus(permissions.BasePermission):
                 shop = view.get_shop()
             except Exception:
                 shop = None
+
+        if not shop:
+            shop = Shop.objects.filter(owner=request.user).first()
+            if not shop:
+                member = ShopMember.objects.filter(user=request.user).select_related('shop').first()
+                if member:
+                    shop = member.shop
 
         if not shop:
             return True

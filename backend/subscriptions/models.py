@@ -15,6 +15,7 @@ class SubscriptionStatus(models.TextChoices):
     GRACE = 'GRACE', 'Grace Period'
     EXPIRED = 'EXPIRED', 'Expired (Read Only)'
     CANCELLED = 'CANCELLED', 'Cancelled'
+    SUSPENDED = 'SUSPENDED', 'Suspended'
 
 
 class Plan(UUIDModel, TimeStampedModel):
@@ -22,6 +23,10 @@ class Plan(UUIDModel, TimeStampedModel):
     interval = models.CharField(max_length=20, choices=PlanInterval.choices, default=PlanInterval.MONTHLY)
     price_paise = models.BigIntegerField()
     limits = models.JSONField(default=dict, blank=True)
+    max_employee_logins = models.PositiveIntegerField(default=5)
+    max_devices_per_login = models.PositiveIntegerField(default=2)
+    backup_retention_days = models.PositiveIntegerField(default=90)
+    export_access = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -76,11 +81,22 @@ class Subscription(UUIDModel, TimeStampedModel):
     def __str__(self):
         return f"{self.shop.name} - {self.status} ({self.plan.name if self.plan else 'Trial'})"
 
+    def is_login_allowed(self):
+        """
+        SEC-03: Login is allowed in trial, active, grace, and expired states.
+        Suspended shops cannot log in.
+        """
+        return self.status != SubscriptionStatus.SUSPENDED
+
     def is_write_allowed(self):
         """
-        SUBS-07, SUBS-08: Write is allowed during Trial, Active, and Grace periods.
-        Blocked once in EXPIRED read-only status.
+        SUBS-07, SUBS-08, SEC-03:
+        Write is allowed during Trial, Active, and Grace periods.
+        Blocked once in EXPIRED read-only status and in SUSPENDED status.
         """
+        if self.status == SubscriptionStatus.SUSPENDED:
+            return False
+
         from django.utils import timezone
         now = timezone.now()
 

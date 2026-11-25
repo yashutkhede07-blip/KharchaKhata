@@ -21,26 +21,7 @@ from cashbook.serializers import (
 from cashbook.services import ShiftHandoverService
 from rest_framework.decorators import action
 
-class ShopContextMixin:
-    def get_shop(self):
-        shop_id = self.request.query_params.get('shop_id') or self.request.data.get('shop')
-        if not shop_id and hasattr(self, 'kwargs') and 'shop_id' in self.kwargs:
-            shop_id = self.kwargs['shop_id']
-        if not shop_id:
-            member = ShopMember.objects.filter(user=self.request.user).first()
-            if member:
-                return member.shop
-            return Shop.objects.filter(owner=self.request.user).first()
-        return get_object_or_404(Shop, id=shop_id)
-
-    def check_manager_or_owner(self, shop):
-        if shop.owner == self.request.user:
-            return True
-        return ShopMember.objects.filter(
-            shop=shop,
-            user=self.request.user,
-            role__in=[Role.OWNER, Role.MANAGER]
-        ).exists()
+from common.mixins import ShopContextMixin
 
 
 class TodayCashBookView(ShopContextMixin, APIView):

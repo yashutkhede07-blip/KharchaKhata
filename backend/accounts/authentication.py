@@ -1,16 +1,25 @@
 import jwt
 import uuid
+import hashlib
 from datetime import datetime, timedelta, timezone as dt_timezone
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import authentication, exceptions
-from accounts.models import User, TokenBlocklist
+from accounts.models import User, TokenBlocklist, DeviceSession
 
 JWT_SECRET = getattr(settings, 'SECRET_KEY', 'jwt-fallback-key')
 JWT_ALGORITHM = 'HS256'
 
+
+def hash_token(token: str) -> str:
+    """SHA-256 hash for secure token storage."""
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
 def generate_tokens_for_user(user: User, device_id: str = '', device_name: str = '') -> dict:
     """
-    Generates a 1-hour access token and a 30-day rotating refresh token for the user.
+    SEC-02: Generates a short-lived 15-minute access token and a 30-day rotating refresh token.
+    Tokens are stored hashed in DeviceSession.
     """
     now = datetime.now(dt_timezone.utc)
     access_jti = str(uuid.uuid4())
@@ -22,7 +31,7 @@ def generate_tokens_for_user(user: User, device_id: str = '', device_name: str =
         'user_id': str(user.id),
         'phone': user.phone,
         'device_id': device_id,
-        'exp': int((now + timedelta(hours=1)).timestamp()),
+        'exp': int((now + timedelta(minutes=15)).timestamp()),  # 15 minutes
         'iat': int(now.timestamp())
     }
 
@@ -31,7 +40,7 @@ def generate_tokens_for_user(user: User, device_id: str = '', device_name: str =
         'jti': refresh_jti,
         'user_id': str(user.id),
         'device_id': device_id,
-        'exp': int((now + timedelta(days=30)).timestamp()),
+        'exp': int((now + timedelta(days=30)).timestamp()),     # 30 days
         'iat': int(now.timestamp())
     }
 
@@ -41,11 +50,14 @@ def generate_tokens_for_user(user: User, device_id: str = '', device_name: str =
     return {
         'access': access_token,
         'refresh': refresh_token,
-        'access_expires_in': 3600,
+        'access_expires_in': 900,  # 15 minutes (900s)
         'refresh_expires_in': 86400 * 30,
         'access_jti': access_jti,
-        'refresh_jti': refresh_jti
+        'refresh_jti': refresh_jti,
+        'access_hash': hash_token(access_token),
+        'refresh_hash': hash_token(refresh_token)
     }
+
 
 def decode_token(token: str) -> dict:
     try:
@@ -55,9 +67,11 @@ def decode_token(token: str) -> dict:
     except jwt.InvalidTokenError:
         raise exceptions.AuthenticationFailed('Invalid token.')
 
+
 class JWTAuthentication(authentication.BaseAuthentication):
     """
-    DRF authentication class validating JWTs against signature, expiration, and database token blocklist.
+    DRF authentication class validating JWTs against signature, expiration,
+    database token blocklist, and unrevoked DeviceSession status.
     """
     def authenticate(self, request):
         auth_header = request.headers.get('Authorization')
@@ -87,6 +101,30 @@ class JWTAuthentication(authentication.BaseAuthentication):
         if not user.is_active or user.is_deleted:
             raise exceptions.AuthenticationFailed('User account is disabled.')
 
-        # Attach active token jti to request for potential logout
+        device_id = payload.get('device_id')
+        device_session = None
+        if device_id:
+            # Check DeviceSession active state
+            device_session = DeviceSession.objects.filter(
+                user=user,
+                device_id=device_id
+            ).order_by('-last_seen_at').first()
+
+            if device_session:
+                if device_session.revoked_at is not None:
+                    raise exceptions.AuthenticationFailed('Session has been revoked.')
+                # 30-day inactivity check
+                if (timezone.now() - device_session.last_seen_at).days >= 30:
+                    device_session.revoked_at = timezone.now()
+                    device_session.save(update_fields=['revoked_at'])
+                    raise exceptions.AuthenticationFailed('Session expired due to 30 days of inactivity.')
+
+                # Update last_seen_at
+                device_session.last_seen_at = timezone.now()
+                device_session.save(update_fields=['last_seen_at'])
+
         request.auth_jti = jti
+        request.device_id = device_id
+        request.device_session = device_session
         return (user, raw_token)
+

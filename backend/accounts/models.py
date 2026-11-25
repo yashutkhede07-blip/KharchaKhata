@@ -89,3 +89,38 @@ class ActiveSession(UUIDModel, TimeStampedModel):
 
     def __str__(self):
         return f"Session for {self.user.phone} on {self.device_name or 'unknown'}"
+
+
+class DeviceSession(UUIDModel, TimeStampedModel):
+    """
+    SEC-02: Track device sessions with max 2 active devices per login.
+    Stored hashed tokens, IP (masked in logs), last_seen_at, revoked_at.
+    """
+    device_id = models.CharField(max_length=128, db_index=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='device_sessions')
+    shop = models.ForeignKey('shops.Shop', on_delete=models.CASCADE, null=True, blank=True, related_name='device_sessions')
+    user_agent = models.TextField(blank=True, default='')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    session_token_hash = models.CharField(max_length=64, db_index=True, blank=True, default='')
+    refresh_token_hash = models.CharField(max_length=64, db_index=True, blank=True, default='')
+    last_seen_at = models.DateTimeField(default=timezone.now, db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ['-last_seen_at']
+        indexes = [
+            models.Index(fields=['user', 'revoked_at']),
+            models.Index(fields=['shop', 'revoked_at']),
+        ]
+
+    def __str__(self):
+        status_str = "Revoked" if self.revoked_at else "Active"
+        return f"Device {self.device_id[:8]} ({self.user.phone}) - {status_str}"
+
+    @property
+    def is_active(self):
+        if self.revoked_at is not None:
+            return False
+        # Sessions expire after 30 days of inactivity
+        return (timezone.now() - self.last_seen_at).days < 30
+

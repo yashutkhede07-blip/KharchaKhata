@@ -1,7 +1,22 @@
 import re
 from rest_framework import serializers
-from accounts.models import User, OTP, ActiveSession
+from accounts.models import User, OTP, ActiveSession, DeviceSession
 from common.phone import normalize_e164_indian_phone
+
+
+def mask_phone(phone: str) -> str:
+    if not phone or len(phone) < 4:
+        return phone
+    return f"******{phone[-4:]}"
+
+
+def mask_ip(ip: str | None) -> str:
+    if not ip:
+        return ''
+    parts = ip.split('.')
+    if len(parts) == 4:
+        return f"{parts[0]}.{parts[1]}.***.***"
+    return "***.***"
 
 
 def clean_phone_number(phone: str) -> str:
@@ -43,3 +58,36 @@ class ActiveSessionSerializer(serializers.ModelSerializer):
     class Meta:
         model = ActiveSession
         fields = ('id', 'device_id', 'device_name', 'ip_address', 'last_activity')
+
+
+class DeviceSessionSerializer(serializers.ModelSerializer):
+    user_phone = serializers.SerializerMethodField()
+    ip_address = serializers.SerializerMethodField()
+    is_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = DeviceSession
+        fields = (
+            'id', 'device_id', 'user_phone', 'user_agent',
+            'ip_address', 'last_seen_at', 'created_at', 'revoked_at', 'is_active'
+        )
+
+    def get_user_phone(self, obj):
+        return mask_phone(obj.user.phone)
+
+    def get_ip_address(self, obj):
+        return mask_ip(obj.ip_address)
+
+
+class RefreshTokenInputSerializer(serializers.Serializer):
+    refresh = serializers.CharField(required=True)
+
+
+class PlatformAdminLoginSerializer(serializers.Serializer):
+    phone = serializers.CharField(max_length=15)
+    password = serializers.CharField(write_only=True)
+    code = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_phone(self, value):
+        return clean_phone_number(value)
+

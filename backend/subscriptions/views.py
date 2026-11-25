@@ -9,15 +9,7 @@ from subscriptions.serializers import PlanSerializer, SubscriptionSerializer
 from subscriptions.services import SubscriptionService
 
 
-class ShopContextMixin:
-    def get_shop(self):
-        shop_id = self.request.query_params.get('shop_id') or self.request.data.get('shop_id')
-        if not shop_id:
-            member = ShopMember.objects.filter(user=self.request.user).first()
-            if member:
-                return member.shop
-            return Shop.objects.filter(owner=self.request.user).first()
-        return get_object_or_404(Shop, id=shop_id)
+from common.mixins import ShopContextMixin
 
 
 class PlanListView(views.APIView):

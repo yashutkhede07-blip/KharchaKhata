@@ -24,16 +24,23 @@ class AuditAction(models.TextChoices):
     STOCK_CONFLICT = 'STOCK_CONFLICT', 'Stock Conflict Detected'
     PRICE_CHANGED = 'PRICE_CHANGED', 'Price Changed'
     STAFF_LOGIN = 'STAFF_LOGIN', 'Staff Login'
+    STAFF_LOGOUT = 'STAFF_LOGOUT', 'Staff Logout'
+    DEVICE_REVOKED = 'DEVICE_REVOKED', 'Device Revoked'
+    LOGIN_FAILED = 'LOGIN_FAILED', 'Login Failed'
+    SHOP_SUSPENDED = 'SHOP_SUSPENDED', 'Shop Suspended'
+    SHOP_REACTIVATED = 'SHOP_REACTIVATED', 'Shop Reactivated'
 
 
 class AuditLogEntry(UUIDModel, TimeStampedModel):
     """
     Immutable audit trail recording every change on critical business entities.
-    AUDT-01, AUDT-02, AUDT-03, AUDT-04.
+    AUDT-01, AUDT-02, AUDT-03, AUDT-04, AUDT-05.
     """
     shop = models.ForeignKey(
         'shops.Shop',
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='audit_logs',
         db_index=True
     )

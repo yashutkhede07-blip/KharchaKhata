@@ -9,15 +9,8 @@ from sync.serializers import SyncPushSerializer, SyncJournalEntrySerializer
 from sync.engine import SyncEngineService
 
 
-class ShopContextMixin:
-    def get_shop(self):
-        shop_id = self.request.query_params.get('shop_id') or self.request.data.get('shop_id')
-        if not shop_id:
-            member = ShopMember.objects.filter(user=self.request.user).first()
-            if member:
-                return member.shop
-            return Shop.objects.filter(owner=self.request.user).first()
-        return get_object_or_404(Shop, id=shop_id)
+from common.mixins import ShopContextMixin
+from accounts.models import DeviceSession
 
 
 class SyncPushView(ShopContextMixin, APIView):
@@ -36,11 +29,39 @@ class SyncPushView(ShopContextMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # SEC-02: Check device session revocation on pull
+        device_id = request.query_params.get('device_id') or getattr(request, 'device_id', None)
+        if device_id:
+            session = DeviceSession.objects.filter(
+                user=request.user,
+                device_id=device_id
+            ).order_by('-last_seen_at').first()
+            if session and session.revoked_at is not None:
+                return Response(
+                    {'error': 'Device session has been revoked.', 'revoked': True},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
         serializer = SyncPushSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         device_id = serializer.validated_data['device_id']
         operations = serializer.validated_data['operations']
+
+        # SEC-02: Sync push checks that the session is still active (not revoked)
+        session = DeviceSession.objects.filter(
+            user=request.user,
+            device_id=device_id
+        ).order_by('-last_seen_at').first()
+
+        if session and session.revoked_at is not None:
+            return Response(
+                {
+                    'error': 'Device session has been revoked. Writes rejected.',
+                    'revoked': True
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
 
         result = SyncEngineService.process_batch(
             shop=shop,
@@ -73,6 +94,19 @@ class SyncPullView(ShopContextMixin, APIView):
                 {'error': 'No shop found for this user.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # SEC-02: Check device session revocation on pull
+        device_id = request.query_params.get('device_id') or getattr(request, 'device_id', None)
+        if device_id:
+            session = DeviceSession.objects.filter(
+                user=request.user,
+                device_id=device_id
+            ).order_by('-last_seen_at').first()
+            if session and session.revoked_at is not None:
+                return Response(
+                    {'error': 'Device session has been revoked.', 'revoked': True},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
         try:
             cursor = int(request.query_params.get('cursor', 0))

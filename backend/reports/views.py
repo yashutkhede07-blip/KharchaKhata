@@ -2,7 +2,7 @@ import os
 from datetime import datetime, date
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse, Http404
-from rest_framework import views, viewsets, permissions, status
+from rest_framework import views, viewsets, permissions, status, exceptions
 from rest_framework.response import Response
 
 from shops.models import Shop, ShopMember, Role
@@ -35,25 +35,16 @@ class ReportsPermission(permissions.BasePermission):
         return member.can_view_reports
 
 
-class ShopContextMixin:
+from common.mixins import ShopContextMixin as BaseShopContextMixin
+
+class ShopContextMixin(BaseShopContextMixin):
     is_reports_view = True
 
     def get_shop(self):
-        shop_id = self.request.query_params.get('shop_id') or self.request.data.get('shop_id')
-        if not shop_id:
-            member = ShopMember.objects.filter(user=self.request.user).first()
-            if member:
-                shop = member.shop
-            else:
-                shop = Shop.objects.filter(owner=self.request.user).first()
-        else:
-            shop = get_object_or_404(Shop, id=shop_id)
-
-        if shop:
-            # Check permissions
+        shop = super().get_shop()
+        if shop and not self.request.user.is_superuser and shop.owner != self.request.user:
             member = ShopMember.objects.filter(shop=shop, user=self.request.user).first()
-            if shop.owner != self.request.user and member and member.role == Role.CASHIER and not member.can_view_reports:
-                from rest_framework import exceptions
+            if member and member.role == Role.CASHIER and not member.can_view_reports:
                 raise exceptions.PermissionDenied("Cashier does not have permission to view reports.")
         return shop
 
