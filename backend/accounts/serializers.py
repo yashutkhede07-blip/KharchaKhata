@@ -62,15 +62,19 @@ class ActiveSessionSerializer(serializers.ModelSerializer):
 
 class DeviceSessionSerializer(serializers.ModelSerializer):
     user_phone = serializers.SerializerMethodField()
+    user_name = serializers.SerializerMethodField()
     ip_address = serializers.SerializerMethodField()
     is_active = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = DeviceSession
         fields = (
-            'id', 'device_id', 'user_phone', 'user_agent',
+            'id', 'device_id', 'user_name', 'user_phone', 'user_agent',
             'ip_address', 'last_seen_at', 'created_at', 'revoked_at', 'is_active'
         )
+
+    def get_user_name(self, obj):
+        return getattr(obj.user, 'full_name', '') or mask_phone(obj.user.phone)
 
     def get_user_phone(self, obj):
         return mask_phone(obj.user.phone)

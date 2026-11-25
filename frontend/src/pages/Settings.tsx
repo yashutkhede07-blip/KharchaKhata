@@ -1,10 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../context/ThemeContext';
 import {
   Sun, Moon, Laptop, Globe, ShieldCheck,
-  Store, RefreshCw, Database, CheckCircle2
+  Store, RefreshCw, Database, CheckCircle2, Smartphone, LogOut
 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { getOrCreateDeviceId } from '../db';
+
+interface ActiveDevice {
+  id: string;
+  device_id: string;
+  user_name?: string;
+  user_phone: string;
+  user_agent: string;
+  ip_address: string;
+  last_seen_at: string;
+}
 
 export const Settings: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -15,6 +27,53 @@ export const Settings: React.FC = () => {
   const [upiId, setUpiId] = useState('sharmapaan@upi');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [devices, setDevices] = useState<ActiveDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesError, setDevicesError] = useState('');
+  const [currentDeviceId, setCurrentDeviceId] = useState('');
+  const [confirmDevice, setConfirmDevice] = useState<ActiveDevice | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const loadDevices = async () => {
+    setDevicesLoading(true);
+    setDevicesError('');
+    try {
+      const resp = await apiFetch('/api/devices/');
+      if (resp.ok) {
+        const data = await resp.json();
+        setDevices(Array.isArray(data) ? data : data.results || []);
+      }
+    } catch {
+      setDevicesError('Unable to load active devices while offline.');
+    } finally {
+      setDevicesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    getOrCreateDeviceId().then(setCurrentDeviceId).catch(() => {});
+    loadDevices();
+  }, []);
+
+  const handleRevokeDevice = async () => {
+    if (!confirmDevice) return;
+    setRevokingId(confirmDevice.id);
+    try {
+      const resp = await apiFetch(`/api/devices/${confirmDevice.id}/revoke/`, {
+        method: 'POST',
+      });
+      if (resp.ok) {
+        setDevices((prev) => prev.filter((d) => d.id !== confirmDevice.id));
+        setConfirmDevice(null);
+      } else {
+        setDevicesError('Failed to revoke device session.');
+      }
+    } catch {
+      setDevicesError('Network error while revoking device.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
 
   const handleLanguageChange = (lang: string) => {
     i18n.changeLanguage(lang);
@@ -196,6 +255,124 @@ export const Settings: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Devices Management (Settings > Devices) */}
+      <div className="border border-border bg-surface p-5 rounded-2xl space-y-4 shadow-xs">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <Smartphone className="w-5 h-5 text-muted" />
+            <div>
+              <h2 className="font-bold text-base text-foreground">Devices</h2>
+              <p className="text-xs text-muted">Active sessions (max 2 devices per login)</p>
+            </div>
+          </div>
+          <button
+            onClick={loadDevices}
+            disabled={devicesLoading}
+            className="px-3 py-1.5 bg-surface hover:bg-surfaceHover border border-border rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${devicesLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        {devicesError && (
+          <p className="text-xs text-red-600 dark:text-red-400 font-medium">{devicesError}</p>
+        )}
+
+        {devices.length === 0 ? (
+          <div className="p-3.5 bg-background border border-border rounded-xl text-xs text-muted">
+            {devicesLoading ? 'Loading active devices...' : 'No active device sessions found.'}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {devices.map((dev) => {
+              const isCurrent = currentDeviceId && dev.device_id === currentDeviceId;
+              return (
+                <div
+                  key={dev.id}
+                  className="p-3.5 bg-background border border-border rounded-xl flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-foreground truncate">
+                        {dev.user_name || dev.user_phone}
+                      </span>
+                      <span className="text-xs font-mono text-muted">{dev.user_phone}</span>
+                      {isCurrent && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-300">
+                          This Device
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted truncate">
+                      ID: <span className="font-mono">{dev.device_id.slice(0, 8)}</span>
+                      {dev.user_agent ? ` • ${dev.user_agent}` : ''}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      Last seen:{' '}
+                      {new Date(dev.last_seen_at).toLocaleString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setConfirmDevice(dev)}
+                    className="px-3 py-2 rounded-xl border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold flex items-center space-x-1.5 shrink-0 cursor-pointer transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Revoke</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Revoke Device Confirmation Dialog */}
+      {confirmDevice && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-sm bg-surface border border-border rounded-2xl p-5 space-y-4 shadow-xl">
+            <h3 className="text-base font-extrabold text-foreground">Revoke Device Session?</h3>
+            <p className="text-xs text-muted leading-relaxed">
+              This will immediately log out{' '}
+              <span className="font-bold text-foreground">
+                {confirmDevice.user_name || confirmDevice.user_phone}
+              </span>{' '}
+              (<span className="font-mono">{confirmDevice.user_phone}</span>) on device{' '}
+              <span className="font-mono font-bold text-foreground">
+                {confirmDevice.device_id.slice(0, 8)}
+              </span>
+              {confirmDevice.user_agent ? ` (${confirmDevice.user_agent})` : ''}. Any unsynced
+              offline writes on that device will be held for review.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setConfirmDevice(null)}
+                disabled={revokingId !== null}
+                className="px-4 py-2 rounded-xl border border-border bg-background hover:bg-surfaceHover text-xs font-bold text-foreground cursor-pointer"
+              >
+                {t('cancel')}
+              </button>
+              <button
+                onClick={handleRevokeDevice}
+                disabled={revokingId !== null}
+                className="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {revokingId ? 'Revoking...' : 'Confirm Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Subscription Status */}
       <div className="border border-border bg-surface p-5 rounded-2xl space-y-3 shadow-xs">

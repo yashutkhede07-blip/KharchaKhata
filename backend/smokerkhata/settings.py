@@ -24,6 +24,8 @@ env = environ.Env(
     GEMINI_API_KEY=(str, ''),
     GEMINI_PRIMARY_MODEL=(str, 'gemini-2.5-flash'),
     GEMINI_FALLBACK_MODEL=(str, 'gemini-2.5-flash-lite'),
+    ADMIN_ALLOWED_IPS=(str, ''),
+    TRUSTED_PROXY_IPS=(str, ''),
 )
 
 # Read .env file if it exists
@@ -37,6 +39,8 @@ ALLOWED_HOSTS = env('ALLOWED_HOSTS')
 GEMINI_API_KEY = env('GEMINI_API_KEY')
 GEMINI_PRIMARY_MODEL = env('GEMINI_PRIMARY_MODEL')
 GEMINI_FALLBACK_MODEL = env('GEMINI_FALLBACK_MODEL')
+ADMIN_ALLOWED_IPS = env('ADMIN_ALLOWED_IPS')
+TRUSTED_PROXY_IPS = env('TRUSTED_PROXY_IPS')
 
 # Application definition
 INSTALLED_APPS = [
@@ -69,6 +73,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'common.middleware.AdminIPAllowlistMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

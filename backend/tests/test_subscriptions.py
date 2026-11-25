@@ -127,7 +127,7 @@ def test_razorpay_webhook_idempotency(sub_setup):
 
     client = Client()
 
-    # First call
+    # First call enqueues task
     resp1 = client.post(
         '/api/subscriptions/webhook/razorpay/',
         data=raw_body,
@@ -135,7 +135,10 @@ def test_razorpay_webhook_idempotency(sub_setup):
         HTTP_X_RAZORPAY_SIGNATURE=sig
     )
     assert resp1.status_code == 200
-    assert resp1.json()['processed'] is True
+    assert resp1.json()['queued'] is True
+
+    from subscriptions.tasks import process_webhook_event
+    assert process_webhook_event('evt_998877') is True
 
     sub.refresh_from_db()
     assert sub.status == SubscriptionStatus.ACTIVE
@@ -148,7 +151,8 @@ def test_razorpay_webhook_idempotency(sub_setup):
         HTTP_X_RAZORPAY_SIGNATURE=sig
     )
     assert resp2.status_code == 200
-    assert resp2.json()['processed'] is False  # Acknowledged without duplicate processing
+    assert resp2.json()['queued'] is False  # Acknowledged without duplicate processing
+    assert process_webhook_event('evt_998877') is False
 
 
 @pytest.mark.django_db
@@ -172,10 +176,14 @@ def test_play_billing_verification_and_proration(sub_setup):
         content_type='application/json'
     )
     assert resp.status_code == 200
-    assert resp.json()['status'] == SubscriptionStatus.ACTIVE
+    assert resp.json()['queued'] is True
+
+    from subscriptions.tasks import process_webhook_event
+    assert process_webhook_event(resp.json()['event_id']) is True
 
     # Test proration upgrade preview to yearly
     sub = Subscription.objects.get(shop=shop)
+    assert sub.status == SubscriptionStatus.ACTIVE
     proration = SubscriptionService.calculate_proration(sub, yearly)
     assert proration['amount_due_paise'] < yearly.price_paise
     assert proration['credit_paise'] > 0

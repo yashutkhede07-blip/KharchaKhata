@@ -4,6 +4,7 @@ import {
   Plus, Search, X, Percent, UploadCloud, FileSpreadsheet,
   AlertCircle, CheckCircle2, History, Layers
 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface Variant {
   id: string;
@@ -206,7 +207,7 @@ export const Items: React.FC = () => {
     formData.append('file', importFile);
 
     try {
-      const resp = await fetch('/api/inventory/items/bulk-preview/', {
+      const resp = await apiFetch('/api/inventory/items/bulk-preview/', {
         method: 'POST',
         body: formData,
       });
@@ -247,7 +248,7 @@ export const Items: React.FC = () => {
     setImportLoading(true);
 
     try {
-      await fetch('/api/inventory/items/bulk-commit/', {
+      await apiFetch('/api/inventory/items/bulk-commit/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: importPreview.preview_rows }),

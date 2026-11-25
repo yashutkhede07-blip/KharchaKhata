@@ -5,7 +5,8 @@ import {
   Share2, Printer, RotateCcw, UserCheck, Sparkles, Layers, X,
   PauseCircle, PlayCircle, Tag, AlertTriangle, Ban, Lock, CornerUpLeft
 } from 'lucide-react';
-import { db, type LocalBill } from '../db';
+import { db, getOrCreateDeviceId, type LocalBill } from '../db';
+import { apiFetch, getSessionShopId } from '../lib/api';
 
 interface Variant {
   id: string;
@@ -305,20 +306,24 @@ export const PosBilling: React.FC = () => {
 
   const handleHoldBill = async () => {
     if (!holdLabel.trim() || cart.length === 0) return;
+    const deviceId = await getOrCreateDeviceId();
+    const shopId = getSessionShopId();
     const newHeld: HeldBillRecord = {
       id: `held_${Date.now()}`,
       label: holdLabel.trim(),
-      device_id: 'COUNTER1',
+      device_id: deviceId,
       customer_name: customerName || undefined,
       cart_data: [...cart],
       created_at: new Date().toISOString()
     };
     try {
-      await fetch('/api/billing/held-bills/', {
+      await apiFetch('/api/billing/held-bills/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           label: holdLabel.trim(),
+          device_id: deviceId,
+          shop: shopId || undefined,
           cart_data: cart
         })
       });
@@ -336,7 +341,7 @@ export const PosBilling: React.FC = () => {
     if (record.customer_name) setCustomerName(record.customer_name);
     setHeldBills(heldBills.filter(h => h.id !== record.id));
     setShowHeldListModal(false);
-    fetch(`/api/billing/held-bills/${record.id}/resume/`, { method: 'POST' }).catch(() => {});
+    apiFetch(`/api/billing/held-bills/${record.id}/resume/`, { method: 'POST' }).catch(() => {});
   };
 
   const handleApplyDiscount = () => {
@@ -369,7 +374,7 @@ export const PosBilling: React.FC = () => {
     if (!completedBill || !cancelPin || !cancelReason.trim()) return;
     setCancelError('');
     try {
-      const resp = await fetch(`/api/billing/bills/${completedBill.id}/cancel/`, {
+      const resp = await apiFetch(`/api/billing/bills/${completedBill.id}/cancel/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner_pin: cancelPin, reason: cancelReason.trim() })
@@ -390,7 +395,7 @@ export const PosBilling: React.FC = () => {
   const handleReprint = async () => {
     if (!completedBill) return;
     try {
-      await fetch(`/api/billing/bills/${completedBill.id}/reprint/`, { method: 'POST' });
+      await apiFetch(`/api/billing/bills/${completedBill.id}/reprint/`, { method: 'POST' });
       setReprintCount(prev => prev + 1);
     } catch {
       // Offline
@@ -401,7 +406,7 @@ export const PosBilling: React.FC = () => {
   const handleResendWhatsApp = async () => {
     if (!completedBill) return;
     try {
-      const resp = await fetch(`/api/billing/bills/${completedBill.id}/resend-whatsapp/`, { method: 'POST' });
+      const resp = await apiFetch(`/api/billing/bills/${completedBill.id}/resend-whatsapp/`, { method: 'POST' });
       if (resp.ok) {
         const data = await resp.json();
         if (data.whatsapp_url) {
@@ -432,7 +437,7 @@ export const PosBilling: React.FC = () => {
     }
 
     try {
-      const resp = await fetch('/api/billing/credit-notes/', {
+      const resp = await apiFetch('/api/billing/credit-notes/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -465,11 +470,13 @@ export const PosBilling: React.FC = () => {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
 
+    const deviceId = await getOrCreateDeviceId();
+    const shopId = getSessionShopId();
     const billNumber = `SK-${Date.now().toString().slice(-6)}`;
     const bill: LocalBill = {
       id: `bill_${Date.now()}`,
       bill_number: billNumber,
-      device_id: 'counter-pos-01',
+      device_id: deviceId,
       local_sequence: Math.floor(Math.random() * 1000),
       payment_mode: paymentMode,
       total_amount_paise: Math.round(totalAmount * 100),
@@ -492,7 +499,7 @@ export const PosBilling: React.FC = () => {
         entity_type: 'BILL',
         entity_id: bill.id,
         action: 'CREATE',
-        data: bill,
+        data: { ...bill, shop_id: shopId || undefined },
         created_at: new Date().toISOString(),
       });
     } catch (e) {

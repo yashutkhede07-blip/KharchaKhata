@@ -4,6 +4,7 @@ import {
   MessageCircle, Plus, Search, ArrowDownLeft,
   ArrowUpRight, X, Users, EyeOff, FileText
 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface Customer {
   id: string;
@@ -44,7 +45,7 @@ export const Customers: React.FC = () => {
     setViewUnpaidCustomer(cust);
     setLoadingUnpaid(true);
     try {
-      const res = await fetch(`/api/ledgers/customers/${cust.id}/unpaid-bills/`);
+      const res = await apiFetch(`/api/ledgers/customers/${cust.id}/unpaid-bills/`);
       if (res.ok) {
         const data = await res.json();
         setUnpaidBills(data);

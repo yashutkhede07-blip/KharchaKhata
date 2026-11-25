@@ -49,11 +49,17 @@ export interface OutboxOperation {
   created_at: string;
 }
 
+export interface MetaEntry {
+  key: string;
+  value: string;
+}
+
 export class SmokerKhataDB extends Dexie {
   items!: Table<LocalItem, string>;
   customers!: Table<LocalCustomer, string>;
   bills!: Table<LocalBill, string>;
   outbox!: Table<OutboxOperation, number>;
+  meta!: Table<MetaEntry, string>;
 
   constructor() {
     super('SmokerKhataDB');
@@ -63,7 +69,35 @@ export class SmokerKhataDB extends Dexie {
       bills: 'id, bill_number, created_at, synced',
       outbox: '++id, idempotency_key, entity_type, action, created_at',
     });
+    this.version(2).stores({
+      items: 'id, name, category_name, is_quick_add, is_active',
+      customers: 'id, name, phone, balance_paise',
+      bills: 'id, bill_number, created_at, synced',
+      outbox: '++id, idempotency_key, entity_type, action, created_at',
+      meta: 'key',
+    });
   }
 }
 
 export const db = new SmokerKhataDB();
+
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export async function getOrCreateDeviceId(): Promise<string> {
+  const existing = await db.meta.get('device_id');
+  if (existing?.value) {
+    return existing.value;
+  }
+  const newId = generateUuidV4();
+  await db.meta.put({ key: 'device_id', value: newId });
+  return newId;
+}

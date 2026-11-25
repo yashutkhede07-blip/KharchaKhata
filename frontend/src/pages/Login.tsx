@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, ArrowRight, Sparkles, AlertTriangle } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 export const Login: React.FC = () => {
   const [phone, setPhone] = useState('');
@@ -16,7 +17,7 @@ export const Login: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const resp = await fetch('/api/accounts/otp/send/', {
+      const resp = await apiFetch('/api/auth/otp/send/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: `+91${phone}` }),
@@ -45,7 +46,7 @@ export const Login: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const resp = await fetch('/api/accounts/otp/verify/', {
+      const resp = await apiFetch('/api/auth/otp/verify/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: `+91${phone}`, code: otp }),
@@ -58,6 +59,8 @@ export const Login: React.FC = () => {
       if (resp.ok) {
         const data = await resp.json();
         if (data.tokens?.access) localStorage.setItem('sk_access', data.tokens.access);
+        if (data.tokens?.refresh) localStorage.setItem('sk_refresh', data.tokens.refresh);
+        if (data.shop_id) localStorage.setItem('sk_shop_id', data.shop_id);
         navigate('/');
       } else {
         const data = await resp.json();

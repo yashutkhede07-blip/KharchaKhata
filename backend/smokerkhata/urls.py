@@ -3,7 +3,12 @@ from django.urls import path, re_path, include
 from django.views.static import serve
 from django.conf import settings
 from django.http import FileResponse, Http404
+from rest_framework.routers import DefaultRouter
+from accounts.views import DeviceSessionViewSet
 import os
+
+devices_router = DefaultRouter()
+devices_router.register(r'', DeviceSessionViewSet, basename='root-devices')
 
 def serve_spa(request, path=''):
     static_pwa_dir = settings.BASE_DIR / 'static_pwa'
@@ -20,6 +25,8 @@ urlpatterns = [
     path('healthz', include('health.urls')),
     path('healthz/', include('health.urls')),
     path('api/auth/', include('accounts.urls')),
+    path('api/devices/', include(devices_router.urls)),
+    path('api/platform-admin/', include('accounts.platform_urls')),
     path('api/shops/', include('shops.urls')),
     path('api/inventory/', include('inventory.urls')),
     path('api/ledgers/', include('ledgers.urls')),

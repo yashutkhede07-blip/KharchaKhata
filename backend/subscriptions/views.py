@@ -1,10 +1,14 @@
+import hashlib
+import hmac
 import json
+from django.conf import settings
 from django.shortcuts import get_object_or_404
+from django_q.tasks import async_task
 from rest_framework import views, viewsets, permissions, status
 from rest_framework.response import Response
 
 from shops.models import Shop, ShopMember, Role
-from subscriptions.models import Plan, Subscription, SubscriptionStatus
+from subscriptions.models import Plan, Subscription, SubscriptionStatus, WebhookEvent
 from subscriptions.serializers import PlanSerializer, SubscriptionSerializer
 from subscriptions.services import SubscriptionService
 
@@ -69,11 +73,24 @@ class RazorpayWebhookView(views.APIView):
 
         event_id = payload.get('event_id') or payload.get('id') or payload.get('payload', {}).get('subscription', {}).get('entity', {}).get('id')
         if not event_id:
-            event_id = f"evt_{hash(payload_bytes)}"
+            event_id = f"evt_{hashlib.sha256(payload_bytes).hexdigest()[:32]}"
 
-        sub_event, processed = SubscriptionService.process_razorpay_event(event_id, payload)
+        event, _ = WebhookEvent.objects.get_or_create(
+            event_id=event_id,
+            defaults={'provider': 'RAZORPAY', 'raw_payload': payload}
+        )
+        if not event.processed:
+            async_task('subscriptions.tasks.process_webhook_event', event_id)
 
-        return Response({'status': 'received', 'processed': processed}, status=status.HTTP_200_OK)
+        return Response(
+            {
+                'status': 'received',
+                'event_id': event_id,
+                'queued': not event.processed,
+                'processed': event.processed,
+            },
+            status=status.HTTP_200_OK
+        )
 
 
 class PlayBillingVerifyView(ShopContextMixin, views.APIView):
@@ -81,11 +98,42 @@ class PlayBillingVerifyView(ShopContextMixin, views.APIView):
 
     def post(self, request):
         shop = self.get_shop()
+        secret = getattr(settings, 'PLAY_BILLING_WEBHOOK_SECRET', '')
+        sig = request.headers.get('X-Play-Signature')
+        if secret or sig is not None:
+            expected = hmac.new(
+                (secret or 'test_secret').encode('utf-8'),
+                request.body,
+                hashlib.sha256,
+            ).hexdigest()
+            if not sig or not hmac.compare_digest(expected, sig):
+                return Response({'error': 'Invalid Play Billing signature'}, status=status.HTTP_400_BAD_REQUEST)
+
         purchase_token = request.data.get('purchase_token')
         product_id = request.data.get('product_id', 'monthly')
 
         if not purchase_token:
             return Response({'error': 'purchase_token is required'}, status=status.HTTP_400_BAD_REQUEST)
 
-        sub = SubscriptionService.verify_play_billing(shop, purchase_token, product_id)
-        return Response(SubscriptionSerializer(sub).data, status=status.HTTP_200_OK)
+        event_id = request.data.get('event_id') or f"play_{hashlib.sha256(f'{shop.id}:{purchase_token}'.encode()).hexdigest()[:32]}"
+        raw_payload = {
+            'shop_id': str(shop.id),
+            'purchase_token': purchase_token,
+            'product_id': product_id,
+        }
+        event, _ = WebhookEvent.objects.get_or_create(
+            event_id=event_id,
+            defaults={'provider': 'PLAY_BILLING', 'raw_payload': raw_payload}
+        )
+        if not event.processed:
+            async_task('subscriptions.tasks.process_webhook_event', event_id)
+
+        return Response(
+            {
+                'status': 'received',
+                'event_id': event_id,
+                'queued': not event.processed,
+                'processed': event.processed,
+            },
+            status=status.HTTP_200_OK
+        )

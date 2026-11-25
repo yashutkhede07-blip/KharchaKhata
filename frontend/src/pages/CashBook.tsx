@@ -4,6 +4,7 @@ import {
   Lock, Plus, Calculator, CheckCircle2,
   AlertTriangle, Banknote, ArrowRightLeft, X, Receipt
 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface CashTxn {
   id: string;
@@ -106,7 +107,7 @@ export const CashBook: React.FC = () => {
     setHandoverSuccess('');
     setHandoverError('');
     try {
-      const resp = await fetch('/api/cashbook/shift-handovers/', {
+      const resp = await apiFetch('/api/cashbook/shift-handovers/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

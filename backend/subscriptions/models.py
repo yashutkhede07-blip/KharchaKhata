@@ -138,3 +138,22 @@ class SubscriptionEvent(UUIDModel, TimeStampedModel):
     def __str__(self):
         status = "Processed" if self.processed else "Pending"
         return f"{self.provider} Event {self.event_id} - {status}"
+
+
+class WebhookEvent(UUIDModel, TimeStampedModel):
+    """
+    Raw webhook / Play Billing payload persisted before async django-q2 processing.
+    """
+    event_id = models.CharField(max_length=150, unique=True, db_index=True)
+    provider = models.CharField(max_length=50, default='RAZORPAY')
+    raw_payload = models.JSONField(default=dict)
+    processed = models.BooleanField(default=False)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        status = "Processed" if self.processed else "Pending"
+        return f"{self.provider} Webhook {self.event_id} - {status}"

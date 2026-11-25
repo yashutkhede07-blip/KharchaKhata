@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 from django.core.cache import cache
+from django_ratelimit.core import is_ratelimited
 from rest_framework.views import APIView
 from rest_framework import viewsets
 from rest_framework.response import Response
@@ -19,12 +20,11 @@ from accounts.serializers import (
 )
 from accounts.sms import get_sms_backend
 from accounts.authentication import generate_tokens_for_user, decode_token, hash_token
+from common.middleware import get_client_ip, is_ip_allowed
 from shops.models import Shop, ShopMember, Role
-from subscriptions.models import SubscriptionStatus
+from subscriptions.models import SubscriptionStatus, Plan
 from audit.models import AuditLogEntry, AuditAction
 
-OTP_RATE_LIMIT_SECONDS = 600
-OTP_RATE_LIMIT_MAX_ATTEMPTS = 5
 OTP_LOCKOUT_SECONDS = 900          # 15-minute lockout after 3 bad attempts
 OTP_MAX_VERIFY_ATTEMPTS = 3        # PHON-07: max 3 attempts before lockout
 
@@ -33,16 +33,21 @@ def _lockout_cache_key(phone: str) -> str:
     return f"otp_lockout_{phone}"
 
 
+def _set_lockout(phone: str) -> None:
+    locked_until = (timezone.now() + timedelta(seconds=OTP_LOCKOUT_SECONDS)).timestamp()
+    cache.set(_lockout_cache_key(phone), locked_until, timeout=OTP_LOCKOUT_SECONDS + 60)
+
+
 def _is_locked_out(phone: str) -> bool:
-    return bool(cache.get(_lockout_cache_key(phone)))
-
-
-def _check_rate_limit(key: str, limit: int, timeout: int = 600) -> bool:
-    count = cache.get(key, 0)
-    if count >= limit:
+    locked_until = cache.get(_lockout_cache_key(phone))
+    if not locked_until:
         return False
-    cache.set(key, count + 1, timeout=timeout)
-    return True
+    if isinstance(locked_until, (int, float)):
+        if timezone.now().timestamp() < locked_until:
+            return True
+        cache.delete(_lockout_cache_key(phone))
+        return False
+    return bool(locked_until)
 
 
 class SendOTPView(APIView):
@@ -52,7 +57,6 @@ class SendOTPView(APIView):
         serializer = SendOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         phone = serializer.validated_data['phone']   # already E.164 (+91XXXXXXXXXX)
-        ip = request.META.get('REMOTE_ADDR', '127.0.0.1')
 
         # SEC-04: reject while phone is in lockout
         if _is_locked_out(phone):
@@ -61,14 +65,15 @@ class SendOTPView(APIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        # Rate limit per phone (max 5) & per IP (max 15)
-        if not _check_rate_limit(f"otp_send_phone_{phone}", OTP_RATE_LIMIT_MAX_ATTEMPTS, OTP_RATE_LIMIT_SECONDS):
+        # Rate limit per phone (3/10m) & per IP (10/10m) via django-ratelimit
+        raw_req = getattr(request, '_request', request)
+        if is_ratelimited(raw_req, group='otp_send_phone', key=lambda g, r: phone, rate='3/10m', method='POST', increment=True):
             return Response(
                 {'error': 'Too many OTP requests for this phone. Please wait 10 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        if not _check_rate_limit(f"otp_send_ip_{ip}", 15, OTP_RATE_LIMIT_SECONDS):
+        if is_ratelimited(raw_req, group='otp_send_ip', key='ip', rate='10/10m', method='POST', increment=True):
             return Response(
                 {'error': 'Too many OTP requests from this network. Please wait 10 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -102,13 +107,14 @@ class VerifyOTPView(APIView):
         serializer.is_valid(raise_exception=True)
         phone = serializer.validated_data['phone']   # E.164
         code = serializer.validated_data['code']
-        device_id = serializer.validated_data.get('device_id') or request.headers.get('X-Device-Id') or str(uuid.uuid4())
+        device_id = request.headers.get('X-Device-ID') or serializer.validated_data.get('device_id') or str(uuid.uuid4())
         device_name = serializer.validated_data.get('device_name', '')
         ip = request.META.get('REMOTE_ADDR', '127.0.0.1')
         user_agent = request.META.get('HTTP_USER_AGENT', '')
 
-        # Rate limit verification attempts by IP
-        if not _check_rate_limit(f"otp_verify_ip_{ip}", 25, 600):
+        # Rate limit verification attempts by IP via django-ratelimit
+        raw_req = getattr(request, '_request', request)
+        if is_ratelimited(raw_req, group='otp_verify_ip', key='ip', rate='25/10m', method='POST', increment=True):
             return Response(
                 {'error': 'Too many verification attempts from this network. Please wait 10 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -127,7 +133,7 @@ class VerifyOTPView(APIView):
             return Response({'error': 'OTP has expired or is invalid.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if otp_record.is_locked:
-            cache.set(_lockout_cache_key(phone), True, timeout=OTP_LOCKOUT_SECONDS)
+            _set_lockout(phone)
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -139,7 +145,7 @@ class VerifyOTPView(APIView):
             remaining = max(0, OTP_MAX_VERIFY_ATTEMPTS - otp_record.attempts_count)
 
             if otp_record.attempts_count >= OTP_MAX_VERIFY_ATTEMPTS:
-                cache.set(_lockout_cache_key(phone), True, timeout=OTP_LOCKOUT_SECONDS)
+                _set_lockout(phone)
                 # Audit log failed attempt
                 try:
                     u = User.objects.filter(phone=phone).first()
@@ -271,7 +277,8 @@ class VerifyOTPView(APIView):
 
         return Response({
             'tokens': tokens,
-            'user': UserSerializer(user).data
+            'user': UserSerializer(user).data,
+            'shop_id': str(user_shop.id) if user_shop else None,
         }, status=status.HTTP_200_OK)
 
 
@@ -394,7 +401,7 @@ class LogoutView(APIView):
         return Response({'message': 'Logged out successfully.'}, status=status.HTTP_200_OK)
 
 
-class DeviceSessionViewSet(viewsets.ModelViewSet):
+class DeviceSessionViewSet(viewsets.ReadOnlyModelViewSet):
     """
     SEC-02: Manage device sessions.
     Owner and platform admin can view all active devices with last_seen_at.
@@ -446,6 +453,11 @@ class DeviceSessionViewSet(viewsets.ModelViewSet):
         return Response({'message': 'Device session revoked successfully.'}, status=status.HTTP_200_OK)
 
 
+class IsSuperUser(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.is_superuser)
+
+
 class PlatformAdminLoginView(APIView):
     """
     SEC-01: Platform admin superuser login requiring password + OTP and IP allowlist.
@@ -453,17 +465,17 @@ class PlatformAdminLoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        ip = request.META.get('REMOTE_ADDR', '127.0.0.1')
+        ip = get_client_ip(request)
 
         # Check IP allowlist
-        allowed_ips = getattr(settings, 'ADMIN_ALLOWED_IPS', None) or os.environ.get('ADMIN_ALLOWED_IPS', '')
-        if allowed_ips:
-            ip_list = [x.strip() for x in allowed_ips.split(',') if x.strip()]
-            if ip_list and ip not in ip_list:
-                return Response(
-                    {'error': 'Admin access is restricted from this IP address.'},
-                    status=status.HTTP_403_FORBIDDEN
-                )
+        allowed_ips = getattr(settings, 'ADMIN_ALLOWED_IPS', None)
+        if allowed_ips is None:
+            allowed_ips = os.environ.get('ADMIN_ALLOWED_IPS', '')
+        if allowed_ips and not is_ip_allowed(ip, allowed_ips):
+            return Response(
+                {'error': 'Admin access is restricted from this IP address.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
 
         serializer = PlatformAdminLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -501,16 +513,17 @@ class PlatformAdminLoginView(APIView):
 
         return Response({
             'tokens': tokens,
-            'user': UserSerializer(user).data
+            'user': UserSerializer(user).data,
+            'shop_id': str(user_shop.id) if user_shop else None,
         }, status=status.HTTP_200_OK)
 
 
 class PlatformAdminShopViewSet(viewsets.ReadOnlyModelViewSet):
     """
     SEC-01, SEC-03: Platform admin shop management.
-    Superuser-level access to view all shops, extend trials, and suspend shops with mandatory audit reason.
+    Superuser-level access to view all shops, extend trials/plans, and suspend shops with mandatory audit reason.
     """
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [IsSuperUser]
 
     def get_queryset(self):
         if not self.request.user.is_superuser:
@@ -531,7 +544,7 @@ class PlatformAdminShopViewSet(viewsets.ReadOnlyModelViewSet):
                 'subscription_status': sub.status if sub else 'NONE',
                 'plan_name': sub.plan.name if sub and sub.plan else 'Trial',
                 'active_devices': active_devices,
-                'is_active': s.is_active,
+                'is_active': sub.status != SubscriptionStatus.SUSPENDED if sub else True,
                 'created_at': s.created_at
             })
         return Response(data)
@@ -611,6 +624,71 @@ class PlatformAdminShopViewSet(viewsets.ReadOnlyModelViewSet):
             notes=f"Trial extended by {days} days by platform admin. Reason: {reason}"
         )
         return Response({'message': f"Trial extended by {days} days."}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='extend-plan')
+    def extend_plan(self, request, pk=None):
+        plan_id = request.data.get('plan_id')
+        days = request.data.get('days')
+        reason = str(request.data.get('reason', '')).strip()
+
+        if not plan_id or not days or len(reason) < 10:
+            return Response(
+                {'error': 'plan_id, positive days, and reason (min 10 characters) are required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            days_int = int(days)
+            if days_int <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response({'error': 'days must be a positive integer.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        plan = Plan.objects.filter(id=plan_id).first()
+        if not plan:
+            return Response({'error': 'Plan not found.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        shop = self.get_object()
+        sub = getattr(shop, 'subscription', None)
+        if not sub:
+            return Response({'error': 'Shop has no subscription record.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        old_values = {
+            'plan_id': str(sub.plan_id) if sub.plan_id else None,
+            'status': sub.status,
+            'current_period_end': sub.current_period_end.isoformat() if sub.current_period_end else None,
+        }
+
+        now = timezone.now()
+        base_end = sub.current_period_end if (sub.current_period_end and sub.current_period_end > now) else now
+        sub.plan = plan
+        sub.status = SubscriptionStatus.ACTIVE
+        sub.current_period_start = sub.current_period_start or now
+        sub.current_period_end = base_end + timedelta(days=days_int)
+        sub.save(update_fields=['plan', 'status', 'current_period_start', 'current_period_end'])
+
+        new_values = {
+            'plan_id': str(sub.plan_id),
+            'status': sub.status,
+            'current_period_end': sub.current_period_end.isoformat(),
+        }
+
+        AuditLogEntry.objects.create(
+            shop=shop,
+            user=request.user,
+            model_name='Subscription',
+            record_id=str(sub.id),
+            action=AuditAction.UPDATE,
+            old_values=old_values,
+            new_values=new_values,
+            notes=f"Plan updated to {plan.name} and extended by {days_int} days. Reason: {reason}"
+        )
+        return Response({
+            'message': f"Plan updated to {plan.name} and extended by {days_int} days.",
+            'plan_id': str(plan.id),
+            'status': sub.status,
+            'current_period_end': sub.current_period_end.isoformat(),
+        }, status=status.HTTP_200_OK)
 
 
 class ActiveSessionsListView(APIView):

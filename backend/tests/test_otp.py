@@ -22,11 +22,11 @@ def test_send_otp_success(client):
 def test_send_otp_rate_limiting(client):
     cache.clear()
     phone = '9876543211'
-    for _ in range(5):
+    for _ in range(3):
         resp = client.post('/api/auth/otp/send', {'phone': phone}, format='json')
         assert resp.status_code == 200
 
-    # 6th attempt should be rate-limited
+    # 4th attempt should be rate-limited
     resp = client.post('/api/auth/otp/send', {'phone': phone}, format='json')
     assert resp.status_code == 429
     assert 'Too many OTP requests' in resp.json()['error']

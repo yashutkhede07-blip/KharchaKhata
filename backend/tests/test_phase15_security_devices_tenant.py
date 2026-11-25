@@ -8,8 +8,10 @@ from shops.models import Shop, ShopMember, Role
 from subscriptions.models import Subscription, SubscriptionStatus, Plan
 from accounts.models import OTP, DeviceSession
 from billing.models import Bill, BillItem, PaymentMode, BillStatus
+from cashbook.models import Expense, ExpenseCategory
 from inventory.models import Category, Item
 from inventory.services import StockService
+from ledgers.models import Customer, Supplier
 
 User = get_user_model()
 
@@ -48,6 +50,31 @@ def auth_setup(db):
     item_a = Item.objects.create(
         shop=shop_a, category=cat_a, name='Gold Flake', selling_price_paise=1500, cost_price_paise=1200
     )
+    customer_a = Customer.objects.create(shop=shop_a, name='Ramesh', phone='+919876543299')
+    supplier_a = Supplier.objects.create(shop=shop_a, name='ITC Distributor', phone='+919876543288')
+    bill_a = Bill.objects.create(
+        shop=shop_a,
+        bill_number='SHA-0001',
+        local_sequence=1,
+        payment_mode=PaymentMode.CASH,
+        total_amount_paise=1500,
+        final_amount_paise=1500,
+        cash_amount_paise=1500,
+        created_by=owner_a,
+    )
+    expense_a = Expense.objects.create(
+        shop=shop_a,
+        category=ExpenseCategory.OTHER,
+        amount_paise=5000,
+        date=timezone.localdate(),
+        payment_mode='CASH',
+        created_by=owner_a,
+    )
+    device_a = DeviceSession.objects.create(
+        user=cashier_a,
+        shop=shop_a,
+        device_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    )
 
     return {
         'owner_a': owner_a,
@@ -57,6 +84,11 @@ def auth_setup(db):
         'shop_b': shop_b,
         'cashier_a': cashier_a,
         'item_a': item_a,
+        'customer_a': customer_a,
+        'supplier_a': supplier_a,
+        'bill_a': bill_a,
+        'expense_a': expense_a,
+        'device_a': device_a,
         'plan': plan
     }
 
@@ -199,6 +231,22 @@ def test_expired_shop_read_only_access(auth_setup):
     }, format='json')
     assert resp_write.status_code == 403
 
+    # Creating a purchase blocked with 403 server-side
+    resp_purchase = client.post(
+        f'/api/ledgers/suppliers/{auth_setup["supplier_a"].id}/entries/?shop_id={auth_setup["shop_a"].id}',
+        {'entry_type': 'PURCHASE', 'amount_paise': 50000, 'notes': 'Stock purchase'},
+        format='json'
+    )
+    assert resp_purchase.status_code == 403
+
+    # Editing a product blocked with 403 server-side
+    resp_edit = client.patch(
+        f'/api/inventory/items/{auth_setup["item_a"].id}/?shop_id={auth_setup["shop_a"].id}',
+        {'selling_price_paise': 2000},
+        format='json'
+    )
+    assert resp_edit.status_code == 403
+
 
 @pytest.mark.django_db
 def test_suspended_shop_cannot_login(auth_setup):
@@ -221,22 +269,60 @@ def test_suspended_shop_cannot_login(auth_setup):
 @pytest.mark.django_db
 def test_cross_tenant_isolation(auth_setup):
     """
-    SEC-01: Shop A user cannot read or write Shop B data (tenant check in every queryset/permission).
+    SEC-01: Shop B user cannot read or write Shop A data across every viewset (GET, POST, PATCH, DELETE).
     """
     client = APIClient()
-    client.force_authenticate(user=auth_setup['owner_a'])
+    client.force_authenticate(user=auth_setup['owner_b'])
+    shop_a_id = auth_setup['shop_a'].id
 
-    # Owner A attempts to access Shop B bills
-    resp_bills = client.get(f'/api/billing/bills/?shop_id={auth_setup["shop_b"].id}')
-    assert resp_bills.status_code == 403
+    # Cross-tenant viewsets: GET, POST, PATCH, DELETE targeting Shop A objects (both with shop_id and direct detail)
+    viewset_targets = [
+        (
+            f'/api/billing/bills/{auth_setup["bill_a"].id}/',
+            f'/api/billing/bills/?shop_id={shop_a_id}',
+            {'payment_mode': 'CASH', 'items': []},
+        ),
+        (
+            f'/api/inventory/items/{auth_setup["item_a"].id}/',
+            f'/api/inventory/items/?shop_id={shop_a_id}',
+            {'name': 'Hijacked', 'selling_price_paise': 100, 'cost_price_paise': 50},
+        ),
+        (
+            f'/api/ledgers/customers/{auth_setup["customer_a"].id}/',
+            f'/api/ledgers/customers/?shop_id={shop_a_id}',
+            {'name': 'Hijacked', 'phone': '+919876543210'},
+        ),
+        (
+            f'/api/ledgers/suppliers/{auth_setup["supplier_a"].id}/',
+            f'/api/ledgers/suppliers/?shop_id={shop_a_id}',
+            {'name': 'Hijacked', 'phone': '+919876543211'},
+        ),
+        (
+            f'/api/cashbook/expenses/{auth_setup["expense_a"].id}/',
+            f'/api/cashbook/expenses/?shop_id={shop_a_id}',
+            {'category': 'OTHER', 'amount_paise': 100, 'payment_mode': 'CASH'},
+        ),
+        (
+            f'/api/devices/{auth_setup["device_a"].id}/',
+            f'/api/devices/?shop_id={shop_a_id}',
+            {'device_id': 'hijack'},
+        ),
+    ]
 
-    # Owner A attempts to access Shop B inventory items
-    resp_items = client.get(f'/api/inventory/items/?shop_id={auth_setup["shop_b"].id}')
-    assert resp_items.status_code == 403
+    for detail_url, list_url, payload in viewset_targets:
+        assert client.get(detail_url).status_code in (403, 404)
+        assert client.post(list_url, payload, format='json').status_code in (403, 404, 405)
+        assert client.patch(detail_url, payload, format='json').status_code in (403, 404, 405)
+        assert client.delete(detail_url).status_code in (403, 404, 405)
 
-    # Owner A attempts to access Shop B cashbook
-    resp_cash = client.get(f'/api/cashbook/today/?shop_id={auth_setup["shop_b"].id}')
-    assert resp_cash.status_code == 403
+    # Device revoke cross-tenant check
+    assert client.post(f'/api/devices/{auth_setup["device_a"].id}/revoke/').status_code in (403, 404)
+
+    # Subscriptions cross-tenant check
+    assert client.get(f'/api/subscriptions/current/?shop_id={shop_a_id}').status_code in (403, 404)
+    assert client.post(f'/api/subscriptions/proration-preview/?shop_id={shop_a_id}', {'plan_id': str(auth_setup['plan'].id)}, format='json').status_code in (403, 404)
+    # Cashbook today cross-tenant check
+    assert client.get(f'/api/cashbook/today/?shop_id={shop_a_id}').status_code in (403, 404)
 
 
 @pytest.mark.django_db

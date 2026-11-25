@@ -4,6 +4,7 @@ import {
   AlertCircle, ArrowDownUp, Search,
   CheckCircle, Share2, X, ClipboardCheck
 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface StockItem {
   id: string;
@@ -49,7 +50,7 @@ export const Stock: React.FC = () => {
     const delta = adjustReason === 'DELIVERY' || adjustReason === 'ADJUSTMENT_COUNT' ? qty : -qty;
 
     try {
-      await fetch('/api/inventory/stock-adjustments/', {
+      await apiFetch('/api/inventory/stock-adjustments/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -105,7 +106,7 @@ export const Stock: React.FC = () => {
     }));
 
     try {
-      const resp = await fetch('/api/inventory/stock-audits/', {
+      const resp = await apiFetch('/api/inventory/stock-audits/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
