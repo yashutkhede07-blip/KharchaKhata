@@ -1,8 +1,8 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.smokerkhata.app',
-  appName: 'SmokerKhata',
+  appId: 'com.kharchakhata.app',
+  appName: 'Kharcha Khata',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

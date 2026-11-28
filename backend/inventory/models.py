@@ -66,6 +66,31 @@ class Item(ShopScopedModel):
     low_stock_threshold = models.IntegerField(default=5)
     unit = models.CharField(max_length=20, default=ProductUnit.PC)
     pieces_per_pack = models.PositiveIntegerField(default=1)
+    # Cigarette pack/box model (CIG-01)
+    sticks_per_pack = models.PositiveIntegerField(default=20)
+    packs_per_box = models.PositiveIntegerField(default=10)
+    low_stock_threshold_boxes = models.PositiveIntegerField(default=2)
+
+    # --- Cigarette helpers ---
+    def sticks_per_box(self):
+        return self.sticks_per_pack * self.packs_per_box
+
+    def breakdown_sticks(self, total_sticks):
+        spb = self.sticks_per_box()
+        boxes = total_sticks // spb
+        remainder = total_sticks % spb
+        packs = remainder // self.sticks_per_pack
+        loose = remainder % self.sticks_per_pack
+        return {
+            'boxes': boxes,
+            'packs': packs,
+            'sticks': loose,
+            'total_sticks': total_sticks,
+            'display': f"{boxes} box, {packs} pack, {loose} stick"
+        }
+
+    def is_low_stock_cigarette(self, total_sticks):
+        return total_sticks < self.low_stock_threshold_boxes * self.sticks_per_box()
 
     class Meta:
         ordering = ['name']

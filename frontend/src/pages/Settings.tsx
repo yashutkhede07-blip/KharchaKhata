@@ -5,18 +5,9 @@ import {
   Sun, Moon, Laptop, Globe, ShieldCheck,
   Store, RefreshCw, Database, CheckCircle2, Smartphone, LogOut
 } from 'lucide-react';
-import { apiFetch } from '../lib/api';
-import { getOrCreateDeviceId } from '../db';
-
-interface ActiveDevice {
-  id: string;
-  device_id: string;
-  user_name?: string;
-  user_phone: string;
-  user_agent: string;
-  ip_address: string;
-  last_seen_at: string;
-}
+import { devicesApi, type ActiveDevice } from '../services/devices';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { useAppStore } from '../store/AppStoreContext';
 
 export const Settings: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -30,7 +21,7 @@ export const Settings: React.FC = () => {
   const [devices, setDevices] = useState<ActiveDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
   const [devicesError, setDevicesError] = useState('');
-  const [currentDeviceId, setCurrentDeviceId] = useState('');
+  const { deviceId: currentDeviceId, notify } = useAppStore();
   const [confirmDevice, setConfirmDevice] = useState<ActiveDevice | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
@@ -38,11 +29,7 @@ export const Settings: React.FC = () => {
     setDevicesLoading(true);
     setDevicesError('');
     try {
-      const resp = await apiFetch('/api/devices/');
-      if (resp.ok) {
-        const data = await resp.json();
-        setDevices(Array.isArray(data) ? data : data.results || []);
-      }
+      setDevices(await devicesApi.list());
     } catch {
       setDevicesError('Unable to load active devices while offline.');
     } finally {
@@ -51,7 +38,6 @@ export const Settings: React.FC = () => {
   };
 
   useEffect(() => {
-    getOrCreateDeviceId().then(setCurrentDeviceId).catch(() => {});
     loadDevices();
   }, []);
 
@@ -59,17 +45,13 @@ export const Settings: React.FC = () => {
     if (!confirmDevice) return;
     setRevokingId(confirmDevice.id);
     try {
-      const resp = await apiFetch(`/api/devices/${confirmDevice.id}/revoke/`, {
-        method: 'POST',
-      });
-      if (resp.ok) {
-        setDevices((prev) => prev.filter((d) => d.id !== confirmDevice.id));
-        setConfirmDevice(null);
-      } else {
-        setDevicesError('Failed to revoke device session.');
-      }
+      await devicesApi.revoke(confirmDevice.id);
+      setDevices((prev) => prev.filter((d) => d.id !== confirmDevice.id));
+      notify('Device session revoked.', 'success');
+      setConfirmDevice(null);
     } catch {
-      setDevicesError('Network error while revoking device.');
+      setDevicesError('Failed to revoke device session.');
+      notify('Failed to revoke device session.', 'error');
     } finally {
       setRevokingId(null);
     }
@@ -333,16 +315,18 @@ export const Settings: React.FC = () => {
         )}
       </div>
 
-      {/* Revoke Device Confirmation Dialog */}
-      {confirmDevice && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-sm bg-surface border border-border rounded-2xl p-5 space-y-4 shadow-xl">
-            <h3 className="text-base font-extrabold text-foreground">Revoke Device Session?</h3>
-            <p className="text-xs text-muted leading-relaxed">
+      <ConfirmDialog
+        open={confirmDevice !== null}
+        title="Revoke Device Session?"
+        confirmLabel={revokingId ? 'Revoking...' : 'Confirm Revoke'}
+        cancelLabel={t('cancel')}
+        busy={revokingId !== null}
+        danger
+        onConfirm={handleRevokeDevice}
+        onCancel={() => setConfirmDevice(null)}
+        description={
+          confirmDevice ? (
+            <>
               This will immediately log out{' '}
               <span className="font-bold text-foreground">
                 {confirmDevice.user_name || confirmDevice.user_phone}
@@ -353,26 +337,10 @@ export const Settings: React.FC = () => {
               </span>
               {confirmDevice.user_agent ? ` (${confirmDevice.user_agent})` : ''}. Any unsynced
               offline writes on that device will be held for review.
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setConfirmDevice(null)}
-                disabled={revokingId !== null}
-                className="px-4 py-2 rounded-xl border border-border bg-background hover:bg-surfaceHover text-xs font-bold text-foreground cursor-pointer"
-              >
-                {t('cancel')}
-              </button>
-              <button
-                onClick={handleRevokeDevice}
-                disabled={revokingId !== null}
-                className="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700 text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {revokingId ? 'Revoking...' : 'Confirm Revoke'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null
+        }
+      />
 
       {/* Subscription Status */}
       <div className="border border-border bg-surface p-5 rounded-2xl space-y-3 shadow-xs">

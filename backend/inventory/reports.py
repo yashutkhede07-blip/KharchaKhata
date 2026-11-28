@@ -1,13 +1,14 @@
 from datetime import timedelta
 from django.utils import timezone
 from django.db.models import Sum, Max
-from inventory.models import Item, StockLedgerEntry
+from inventory.models import Item, StockLedgerEntry, ProductCategory
 
 class InventoryReportService:
     @staticmethod
     def get_low_stock_items(shop_id):
         """
-        Returns active items where the current stock is <= low_stock_threshold.
+        Returns active items where current stock triggers low stock.
+        For cigarettes, checks against low_stock_threshold_boxes converted to sticks.
         """
         items = Item.objects.filter(shop_id=shop_id, is_active=True).annotate(
             calculated_stock=Sum('stock_movements__quantity_delta')
@@ -15,8 +16,13 @@ class InventoryReportService:
         low_stock = []
         for item in items:
             stock = item.calculated_stock or 0
-            if stock <= item.low_stock_threshold:
-                low_stock.append({
+            if item.category_name == ProductCategory.CIGARETTE:
+                is_low = item.is_low_stock_cigarette(stock)
+            else:
+                is_low = (stock <= item.low_stock_threshold)
+
+            if is_low:
+                entry = {
                     'id': str(item.id),
                     'name': item.name,
                     'current_stock': stock,
@@ -24,7 +30,11 @@ class InventoryReportService:
                     'unit': item.unit,
                     'selling_price_paise': item.selling_price_paise,
                     'is_active': item.is_active
-                })
+                }
+                if item.category_name == ProductCategory.CIGARETTE:
+                    entry['low_stock_threshold_boxes'] = item.low_stock_threshold_boxes
+                    entry['stick_breakdown'] = item.breakdown_sticks(stock)
+                low_stock.append(entry)
         return low_stock
 
     @staticmethod

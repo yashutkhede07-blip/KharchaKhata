@@ -6,6 +6,15 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
+/** Returns the current user's role from localStorage. Falls back to 'owner' for demo/no-auth mode. */
+export function getUserRole(): string {
+  return (typeof localStorage !== 'undefined' ? localStorage.getItem('sk_role') : null) || 'owner';
+}
+
+export function isCashier(): boolean {
+  return getUserRole() === 'cashier';
+}
+
 interface Variant {
   id: string;
   name: string;
@@ -70,6 +79,18 @@ export const Items: React.FC = () => {
   const [mrp, setMrp] = useState('');
   const [barcode, setBarcode] = useState('');
   const [isQuickAdd, setIsQuickAdd] = useState(false);
+  // Cigarette-only fields
+  const [sticksPerPack, setSticksPerPack] = useState('20');
+  const [packsPerBox, setPacksPerBox] = useState('10');
+  // Opening stock (optional)
+  const [openingBoxes, setOpeningBoxes] = useState('');
+  const [openingPacks, setOpeningPacks] = useState('');
+  const [openingSticks, setOpeningSticks] = useState('');
+  const [openingQty, setOpeningQty] = useState('');  // non-cigarette
+  // Form submission state
+  const [saving, setSaving] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [costWarning, setCostWarning] = useState('');
 
   const categories = [
     'ALL', 'Cigarette', 'Cold Drink', 'Chips', 'Biscuit',
@@ -149,39 +170,143 @@ export const Items: React.FC = () => {
     },
   ]);
 
-  const handleAddItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nameEn.trim() || !price) return;
+  const resetForm = () => {
+    setNameEn(''); setNameHi(''); setBrand(''); setVariantFlavor('');
+    setPackSize(''); setPrice(''); setCost(''); setMrp(''); setBarcode('');
+    setSticksPerPack('20'); setPacksPerBox('10');
+    setOpeningBoxes(''); setOpeningPacks(''); setOpeningSticks(''); setOpeningQty('');
+    setFormErrors({}); setCostWarning('');
+  };
 
-    const newItem: CatalogItem = {
-      id: Date.now().toString(),
+  const handleAddItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormErrors({});
+
+    // Client validation
+    const errors: Record<string, string> = {};
+    if (!nameEn.trim()) errors.name_en = 'Product ka naam zaroori hai';
+    const sellingPaise = price ? Math.round(parseFloat(price) * 100) : 0;
+    if (!price || sellingPaise <= 0) errors.selling_price = 'Selling price 0 se zyada hona chahiye';
+    const costPaise = cost ? Math.round(parseFloat(cost) * 100) : 0;
+    if (costPaise > sellingPaise && sellingPaise > 0) {
+      setCostWarning('Cost price selling price se zyada hai — thik karein?');
+    } else {
+      setCostWarning('');
+    }
+    if (Object.keys(errors).length > 0) { setFormErrors(errors); return; }
+
+    setSaving(true);
+
+    // Build payload — prices stored as integer paise
+    const isCig = category === 'Cigarette';
+    const spk = parseInt(sticksPerPack) || 20;
+    const ppb = parseInt(packsPerBox) || 10;
+
+    const payload: Record<string, unknown> = {
       name_en: nameEn.trim(),
-      name_hi: nameHi.trim() || undefined,
-      category,
-      brand: brand.trim() || undefined,
-      variant_flavor: variantFlavor.trim() || undefined,
-      pack_size: packSize.trim() || undefined,
+      name_hi: nameHi.trim() || '',
+      category_name: category,
+      brand: brand.trim() || '',
+      variant_flavor: variantFlavor.trim() || '',
+      pack_size: packSize.trim() || '',
       unit,
-      price: parseFloat(price),
-      cost: parseFloat(cost) || parseFloat(price) * 0.8,
-      mrp: mrp ? parseFloat(mrp) : undefined,
-      barcode: barcode.trim() || undefined,
-      active: true,
+      selling_price_paise: sellingPaise,
+      cost_price_paise: costPaise,
+      mrp_paise: mrp ? Math.round(parseFloat(mrp) * 100) : null,
+      barcode: barcode.trim() || '',
+      is_active: true,
       is_quick_add: isQuickAdd,
-      quick_add_order: items.length + 1,
     };
 
-    setItems([newItem, ...items]);
-    setNameEn('');
-    setNameHi('');
-    setBrand('');
-    setVariantFlavor('');
-    setPackSize('');
-    setPrice('');
-    setCost('');
-    setMrp('');
-    setBarcode('');
-    setShowAddModal(false);
+    if (isCig) {
+      payload.sticks_per_pack = spk;
+      payload.packs_per_box = ppb;
+    }
+
+    try {
+      const resp = await apiFetch('/api/inventory/items/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        // Map server field errors to formErrors
+        const serverErrors: Record<string, string> = {};
+        if (data.barcode) serverErrors.barcode = `Barcode pehle se is shop ke ek product pe hai`;
+        if (data.name || data.name_en) serverErrors.name_en = Array.isArray(data.name || data.name_en) ? (data.name || data.name_en)[0] : 'Yeh naam pehle se hai';
+        if (data.selling_price_paise) serverErrors.selling_price = data.selling_price_paise[0];
+        if (data.detail) serverErrors._general = data.detail;
+        if (Object.keys(serverErrors).length === 0) serverErrors._general = 'Kuch galat hua. Dobara koshish karein.';
+        setFormErrors(serverErrors);
+        setSaving(false);
+        return;
+      }
+
+      const createdId: string = data.id || Date.now().toString();
+
+      // Post opening stock if provided
+      if (isCig) {
+        const totalSticks =
+          (parseInt(openingBoxes) || 0) * spk * ppb +
+          (parseInt(openingPacks) || 0) * spk +
+          (parseInt(openingSticks) || 0);
+        if (totalSticks > 0) {
+          await apiFetch(`/api/inventory/items/${createdId}/cigarette-purchase/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              boxes: parseInt(openingBoxes) || 0,
+              packs: parseInt(openingPacks) || 0,
+              sticks: parseInt(openingSticks) || 0,
+              notes: 'Opening stock',
+            }),
+          });
+        }
+      } else {
+        const qty = parseInt(openingQty) || 0;
+        if (qty > 0) {
+          await apiFetch('/api/inventory/stock/adjust/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              item: createdId,
+              quantity_delta: qty,
+              reason: 'INITIAL_STOCK',
+              notes: 'Opening stock',
+            }),
+          });
+        }
+      }
+
+      // Add to local list immediately (optimistic)
+      const newItem: CatalogItem = {
+        id: createdId,
+        name_en: nameEn.trim(),
+        name_hi: nameHi.trim() || undefined,
+        category,
+        brand: brand.trim() || undefined,
+        variant_flavor: variantFlavor.trim() || undefined,
+        pack_size: packSize.trim() || undefined,
+        unit,
+        price: sellingPaise / 100,
+        cost: costPaise / 100,
+        mrp: mrp ? Math.round(parseFloat(mrp) * 100) / 100 : undefined,
+        barcode: barcode.trim() || undefined,
+        active: true,
+        is_quick_add: isQuickAdd,
+        quick_add_order: items.length + 1,
+      };
+      setItems([newItem, ...items]);
+      resetForm();
+      setShowAddModal(false);
+    } catch {
+      setFormErrors({ _general: 'Network error — Internet check karein.' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggleStatus = (id: string) => {
@@ -316,13 +441,15 @@ export const Items: React.FC = () => {
             <span>Bulk Import (Excel/CSV)</span>
           </button>
 
+          {!isCashier() && (
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => { resetForm(); setShowAddModal(true); }}
             className="h-11 px-5 bg-foreground text-background font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch text-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Product</span>
+            <span>Naya product</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -451,18 +578,27 @@ export const Items: React.FC = () => {
           <div className="w-full max-w-lg bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div>
-                <span className="font-extrabold text-base text-foreground">Add New Product</span>
-                <span className="text-xs text-muted block">Catalog master record</span>
+                <span className="font-extrabold text-base text-foreground">Naya product</span>
+                <span className="text-xs text-muted block">Catalog mein naya item add karein</span>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => { setShowAddModal(false); resetForm(); }}
                 className="p-1 rounded-lg hover:bg-surfaceHover text-muted cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {/* General server error */}
+            {formErrors._general && (
+              <div className="p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-lg text-xs text-rose-700 dark:text-rose-300 font-medium flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formErrors._general}</span>
+              </div>
+            )}
+
             <form onSubmit={handleAddItem} className="space-y-3.5">
+              {/* Name row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">English Name *</label>
@@ -473,8 +609,9 @@ export const Items: React.FC = () => {
                     placeholder="e.g. Classic Milds"
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
-                    className="w-full h-11 px-3 border border-border rounded-xl text-sm bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20 font-medium"
+                    className={`w-full h-11 px-3 border rounded-xl text-sm bg-background text-foreground outline-none focus:ring-2 focus:ring-foreground/20 font-medium ${formErrors.name_en ? 'border-rose-500' : 'border-border'}`}
                   />
+                  {formErrors.name_en && <p className="text-[11px] text-rose-600 mt-1">{formErrors.name_en}</p>}
                 </div>
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">Hindi Name (Optional)</label>
@@ -488,6 +625,7 @@ export const Items: React.FC = () => {
                 </div>
               </div>
 
+              {/* Category + Brand */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">Category</label>
@@ -513,6 +651,33 @@ export const Items: React.FC = () => {
                 </div>
               </div>
 
+              {/* Cigarette-only: sticks/pack + packs/box */}
+              {category === 'Cigarette' && (
+                <div className="grid grid-cols-2 gap-3 p-3 bg-background border border-border rounded-xl">
+                  <div>
+                    <label className="text-xs font-bold text-muted block mb-1">Sticks per Pack</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={sticksPerPack}
+                      onChange={(e) => setSticksPerPack(e.target.value)}
+                      className="w-full h-10 px-3 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-muted block mb-1">Packs per Box</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={packsPerBox}
+                      onChange={(e) => setPacksPerBox(e.target.value)}
+                      className="w-full h-10 px-3 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Prices */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">Selling Price (₹) *</label>
@@ -523,8 +688,9 @@ export const Items: React.FC = () => {
                     placeholder="20.00"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    className="w-full h-11 px-3 border border-border rounded-xl font-mono text-sm bg-background text-foreground outline-none"
+                    className={`w-full h-11 px-3 border rounded-xl font-mono text-sm bg-background text-foreground outline-none ${formErrors.selling_price ? 'border-rose-500' : 'border-border'}`}
                   />
+                  {formErrors.selling_price && <p className="text-[11px] text-rose-600 mt-1">{formErrors.selling_price}</p>}
                 </div>
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">Cost Price (₹)</label>
@@ -549,7 +715,11 @@ export const Items: React.FC = () => {
                   />
                 </div>
               </div>
+              {costWarning && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">{costWarning}</p>
+              )}
 
+              {/* Unit + Barcode */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-muted block mb-1">Retail Unit</label>
@@ -565,17 +735,51 @@ export const Items: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-muted block mb-1">Barcode (Unique)</label>
+                  <label className="text-xs font-bold text-muted block mb-1">Barcode (optional)</label>
                   <input
                     type="text"
                     placeholder="e.g. 89012345678"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
-                    className="w-full h-11 px-3 border border-border rounded-xl text-sm bg-background text-foreground outline-none font-mono"
+                    className={`w-full h-11 px-3 border rounded-xl text-sm bg-background text-foreground outline-none font-mono ${formErrors.barcode ? 'border-rose-500' : 'border-border'}`}
                   />
+                  {formErrors.barcode && <p className="text-[11px] text-rose-600 mt-1">{formErrors.barcode}</p>}
                 </div>
               </div>
 
+              {/* Opening stock */}
+              <div className="p-3 bg-background border border-border rounded-xl space-y-2">
+                <span className="text-xs font-bold text-muted block">Pehla stock (optional)</span>
+                {category === 'Cigarette' ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-[10px] text-muted block mb-0.5">Boxes</label>
+                      <input type="number" min="0" placeholder="0" value={openingBoxes}
+                        onChange={(e) => setOpeningBoxes(e.target.value)}
+                        className="w-full h-9 px-2 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-muted block mb-0.5">Packs</label>
+                      <input type="number" min="0" placeholder="0" value={openingPacks}
+                        onChange={(e) => setOpeningPacks(e.target.value)}
+                        className="w-full h-9 px-2 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-muted block mb-0.5">Sticks</label>
+                      <input type="number" min="0" placeholder="0" value={openingSticks}
+                        onChange={(e) => setOpeningSticks(e.target.value)}
+                        className="w-full h-9 px-2 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none" />
+                    </div>
+                  </div>
+                ) : (
+                  <input type="number" min="0" placeholder="Quantity"
+                    value={openingQty}
+                    onChange={(e) => setOpeningQty(e.target.value)}
+                    className="w-full h-9 px-3 border border-border rounded-lg font-mono text-sm bg-surface text-foreground outline-none" />
+                )}
+              </div>
+
+              {/* Quick add */}
               <div className="flex items-center space-x-2 pt-1">
                 <input
                   type="checkbox"
@@ -585,16 +789,16 @@ export const Items: React.FC = () => {
                   className="w-4 h-4 rounded border-border"
                 />
                 <label htmlFor="quickAdd" className="text-xs font-bold text-foreground cursor-pointer">
-                  Pin to POS Quick Add Grid (Counter Favorite)
+                  POS quick-add grid mein pin karein
                 </label>
               </div>
 
               <button
                 type="submit"
-                disabled={!nameEn.trim() || !price}
+                disabled={saving || !nameEn.trim() || !price}
                 className="w-full h-12 bg-foreground text-background font-extrabold rounded-xl transition-all active:scale-[0.99] disabled:opacity-40 cursor-pointer mt-2"
               >
-                Save Product to Catalog
+                {saving ? 'Saving...' : 'Hisaab save karo'}
               </button>
             </form>
           </div>

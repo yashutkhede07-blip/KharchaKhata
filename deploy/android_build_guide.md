@@ -18,7 +18,7 @@ Add release signing credentials:
 android {
     ...
     defaultConfig {
-        applicationId "com.smokerkhata.app"
+        applicationId "com.kharchakhata.app"
         minSdkVersion 22
         targetSdkVersion 34
         versionCode 1

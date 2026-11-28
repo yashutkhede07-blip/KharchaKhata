@@ -24,9 +24,9 @@ class ExcelReportGenerator:
         title_font = Font(name="Calibri", size=14, bold=True)
         bold_font = Font(name="Calibri", size=11, bold=True)
 
-        ws['A1'] = f"{shop.name} - Sales & Gross Profit Summary"
+        ws['A1'] = f"{shop.name} - Sales & Gross Profit Summary | Kharcha Khata"
         ws['A1'].font = title_font
-        ws['A2'] = f"Generated on: {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+        ws['A2'] = f"Generated via Kharcha Khata on: {datetime.now().strftime('%d/%m/%Y %H:%M')}"
         if date_from or date_to:
             ws['A3'] = f"Period: {date_from or 'All'} to {date_to or 'All'}"
 
@@ -101,7 +101,7 @@ class PdfReportGenerator:
             textColor=colors.HexColor('#1F497D')
         )
         elements.append(Paragraph(f"<b>{shop.name}</b>", title_style))
-        elements.append(Paragraph(f"Sales & Profit Summary Report", styles['Heading2']))
+        elements.append(Paragraph(f"Sales &amp; Profit Summary Report | Powered by Kharcha Khata", styles['Heading2']))
         period_str = f"Period: {date_from or 'Beginning'} to {date_to or 'Present'}"
         elements.append(Paragraph(f"{period_str} | Date: {datetime.now().strftime('%d/%m/%Y')}", styles['Normal']))
         elements.append(Spacer(1, 15))

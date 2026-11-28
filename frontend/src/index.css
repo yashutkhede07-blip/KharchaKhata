@@ -5,22 +5,22 @@
   --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
   --color-surface-hover: #F1F5F9;
-  --color-border: #E2E8F0;
+  --color-border: #CBD5E1;
   --color-text: #0F172A;
-  --color-muted: #64748B;
+  --color-muted: #475569;
   --color-primary: #0F172A;
   --color-primary-fg: #FFFFFF;
 }
 
 .dark {
-  --color-bg: #0B0F19;
-  --color-surface: #151C2C;
-  --color-surface-hover: #1E293B;
-  --color-border: #243048;
-  --color-text: #F1F5F9;
+  --color-bg: #090D16;
+  --color-surface: #111726;
+  --color-surface-hover: #1A2234;
+  --color-border: #2D3A54;
+  --color-text: #F8FAFC;
   --color-muted: #94A3B8;
-  --color-primary: #FFFFFF;
-  --color-primary-fg: #0B0F19;
+  --color-primary: #F8FAFC;
+  --color-primary-fg: #090D16;
 }
 
 body {
@@ -29,19 +29,38 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Dense Indian retail ledger styling tokens */
+.table-dense th {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table-dense td {
+  font-size: 13px;
+  padding: 8px 10px;
+  height: 38px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* Custom scrollbar for dense retail tables & quick add trays */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--color-border);
-  border-radius: 4px;
+  border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-muted);

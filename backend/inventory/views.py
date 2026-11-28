@@ -144,7 +144,63 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
         item = self.get_object()
         variant_id = request.query_params.get('variant_id')
         current_stock = StockService.get_current_stock(item.id, variant_id=variant_id)
-        return Response({'item_id': item.id, 'current_stock': current_stock})
+        data = {'item_id': item.id, 'current_stock': current_stock}
+        if item.category_name == 'Cigarette':
+            data['stick_breakdown'] = item.breakdown_sticks(current_stock)
+        return Response(data)
+
+    @action(detail=True, methods=['post'], url_path='cigarette-purchase')
+    def cigarette_purchase(self, request, pk=None):
+        item = self.get_object()
+        if not self.check_manager_or_owner(item.shop):
+            raise exceptions.PermissionDenied("Only managers and owners can record cigarette purchases.")
+        boxes = int(request.data.get('boxes', 0))
+        packs = int(request.data.get('packs', 0))
+        sticks = int(request.data.get('sticks', 0))
+        unit_cost = int(request.data.get('unit_cost_paise', item.cost_price_paise or 0))
+        entry = StockService.record_cigarette_purchase(
+            shop=item.shop,
+            item=item,
+            boxes=boxes,
+            packs=packs,
+            sticks=sticks,
+            user=request.user,
+            unit_cost_paise=unit_cost,
+            notes=request.data.get('notes', '')
+        )
+        total_stock = StockService.get_current_stock(item.id)
+        return Response({
+            'detail': 'Purchase recorded successfully.',
+            'entry_id': str(entry.id),
+            'quantity_delta': entry.quantity_delta,
+            'current_stock': total_stock,
+            'stick_breakdown': item.breakdown_sticks(total_stock)
+        }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='cigarette-sale')
+    def cigarette_sale(self, request, pk=None):
+        item = self.get_object()
+        boxes = int(request.data.get('boxes', 0))
+        packs = int(request.data.get('packs', 0))
+        sticks = int(request.data.get('sticks', 0))
+        entry = StockService.sell_cigarette(
+            shop=item.shop,
+            item=item,
+            boxes=boxes,
+            packs=packs,
+            sticks=sticks,
+            user=request.user,
+            reference_id=request.data.get('reference_id', ''),
+            notes=request.data.get('notes', '')
+        )
+        total_stock = StockService.get_current_stock(item.id)
+        return Response({
+            'detail': 'Sale recorded successfully.',
+            'entry_id': str(entry.id),
+            'quantity_delta': entry.quantity_delta,
+            'current_stock': total_stock,
+            'stick_breakdown': item.breakdown_sticks(total_stock)
+        }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'], url_path='price-history')
     def price_history(self, request, pk=None):

@@ -1,6 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
+import { AppStoreProvider } from './store/AppStoreContext';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -14,24 +16,28 @@ import { Settings } from './pages/Settings';
 
 export const App: React.FC = () => {
   return (
-    <ThemeProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="pos" element={<PosBilling />} />
-            <Route path="customers" element={<Customers />} />
-            <Route path="items" element={<Items />} />
-            <Route path="stock" element={<Stock />} />
-            <Route path="cashbook" element={<CashBook />} />
-            <Route path="reports" element={<Reports />} />
-            <Route path="settings" element={<Settings />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <AppStoreProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/" element={<Layout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="pos" element={<PosBilling />} />
+                <Route path="customers" element={<Customers />} />
+                <Route path="items" element={<Items />} />
+                <Route path="stock" element={<Stock />} />
+                <Route path="cashbook" element={<CashBook />} />
+                <Route path="reports" element={<Reports />} />
+                <Route path="settings" element={<Settings />} />
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AppStoreProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 };
 

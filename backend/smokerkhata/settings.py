@@ -6,6 +6,7 @@ Configured via django-environ. Single settings file adhering to 12-factor princi
 from pathlib import Path
 import environ
 import os
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -13,9 +14,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Initialize environ
 env = environ.Env(
     DJANGO_DEBUG=(bool, False),
-    DJANGO_SECRET_KEY=(str, 'unsafe-insecure-dev-key-change-in-production-1234567890'),
     DATABASE_URL=(str, 'sqlite:///' + str(BASE_DIR / 'db.sqlite3')),
-    ALLOWED_HOSTS=(list, ['*']),
     CORS_ALLOWED_ORIGINS=(list, []),
     CONN_MAX_AGE=(int, 60),
     SMS_BACKEND=(str, 'accounts.sms.console.ConsoleSMSBackend'),
@@ -26,6 +25,10 @@ env = environ.Env(
     GEMINI_FALLBACK_MODEL=(str, 'gemini-2.5-flash-lite'),
     ADMIN_ALLOWED_IPS=(str, ''),
     TRUSTED_PROXY_IPS=(str, ''),
+    RAZORPAY_WEBHOOK_SECRET=(str, 'test_secret'),
+    PLAY_BILLING_WEBHOOK_SECRET=(str, ''),
+    OTP_LOCKOUT_SECONDS=(int, 900),
+    OTP_MAX_VERIFY_ATTEMPTS=(int, 3),
 )
 
 # Read .env file if it exists
@@ -33,14 +36,32 @@ env_file = BASE_DIR.parent / '.env'
 if env_file.exists():
     environ.Env.read_env(str(env_file))
 
-SECRET_KEY = env('DJANGO_SECRET_KEY')
+# Security: require DJANGO_SECRET_KEY and ALLOWED_HOSTS from environment with no fallbacks
+try:
+    SECRET_KEY = env('DJANGO_SECRET_KEY')
+    if not SECRET_KEY:
+        raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable")
+except ImproperlyConfigured:
+    raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable")
+
 DEBUG = env('DJANGO_DEBUG')
-ALLOWED_HOSTS = env('ALLOWED_HOSTS')
+
+try:
+    ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Set the ALLOWED_HOSTS environment variable")
+except ImproperlyConfigured:
+    raise ImproperlyConfigured("Set the ALLOWED_HOSTS environment variable")
 GEMINI_API_KEY = env('GEMINI_API_KEY')
 GEMINI_PRIMARY_MODEL = env('GEMINI_PRIMARY_MODEL')
 GEMINI_FALLBACK_MODEL = env('GEMINI_FALLBACK_MODEL')
 ADMIN_ALLOWED_IPS = env('ADMIN_ALLOWED_IPS')
 TRUSTED_PROXY_IPS = env('TRUSTED_PROXY_IPS')
+RAZORPAY_WEBHOOK_SECRET = env('RAZORPAY_WEBHOOK_SECRET')
+PLAY_BILLING_WEBHOOK_SECRET = env('PLAY_BILLING_WEBHOOK_SECRET')
+APP_NAME = 'Kharcha Khata'
+OTP_LOCKOUT_SECONDS = env('OTP_LOCKOUT_SECONDS')
+OTP_MAX_VERIFY_ATTEMPTS = env('OTP_MAX_VERIFY_ATTEMPTS')
 
 # Application definition
 INSTALLED_APPS = [
@@ -208,6 +229,7 @@ REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': (
         'rest_framework.renderers.JSONRenderer',
     ),
+    'EXCEPTION_HANDLER': 'common.exceptions.api_exception_handler',
 }
 
 # SMS Provider Backend

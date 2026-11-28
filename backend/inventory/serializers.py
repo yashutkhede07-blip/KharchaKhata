@@ -46,6 +46,13 @@ class ItemVariantSerializer(serializers.ModelSerializer):
         res = obj.stock_movements.aggregate(total=Sum('quantity_delta'))['total']
         return res or 0
 
+    def get_stick_breakdown(self, obj):
+        from inventory.models import ProductCategory
+        if obj.category_name != ProductCategory.CIGARETTE:
+            return None
+        total = obj.stock_movements.aggregate(total=Sum('quantity_delta'))['total'] or 0
+        return obj.breakdown_sticks(total)
+
 
 class ItemSerializer(serializers.ModelSerializer):
     name = serializers.CharField(required=False, allow_blank=True)
@@ -53,6 +60,7 @@ class ItemSerializer(serializers.ModelSerializer):
     category_title = serializers.CharField(source='category.name', read_only=True)
     variants = ItemVariantSerializer(many=True, read_only=True)
     current_stock = serializers.SerializerMethodField()
+    stick_breakdown = serializers.SerializerMethodField()
 
     class Meta:
         model = Item
@@ -62,7 +70,8 @@ class ItemSerializer(serializers.ModelSerializer):
             'barcode', 'selling_price_paise', 'cost_price_paise', 'mrp_paise',
             'gst_rate', 'hsn_code', 'is_active', 'is_quick_add', 'quick_add_order',
             'low_stock_threshold', 'unit', 'pieces_per_pack',
-            'variants', 'current_stock', 'created_at', 'updated_at'
+            'sticks_per_pack', 'packs_per_box', 'low_stock_threshold_boxes',
+            'variants', 'current_stock', 'stick_breakdown', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_at', 'updated_at']
 
@@ -99,6 +108,13 @@ class ItemSerializer(serializers.ModelSerializer):
     def get_current_stock(self, obj):
         res = obj.stock_movements.aggregate(total=Sum('quantity_delta'))['total']
         return res or 0
+
+    def get_stick_breakdown(self, obj):
+        from inventory.models import ProductCategory
+        if obj.category_name != ProductCategory.CIGARETTE:
+            return None
+        total = obj.stock_movements.aggregate(total=Sum('quantity_delta'))['total'] or 0
+        return obj.breakdown_sticks(total)
 
 
 class StockLedgerEntrySerializer(serializers.ModelSerializer):

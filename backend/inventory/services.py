@@ -38,6 +38,55 @@ class StockService:
             created_by=user
         )
 
+    @staticmethod
+    @transaction.atomic
+    def record_cigarette_purchase(shop, item, boxes, packs, sticks, user=None, unit_cost_paise=0, reference_id="", notes=""):
+        """
+        CIG-01: Convert boxes/packs/sticks to total sticks and record a PURCHASE movement.
+        """
+        total_sticks = boxes * item.sticks_per_box() + packs * item.sticks_per_pack + sticks
+        if total_sticks <= 0:
+            raise exceptions.ValidationError("Purchase quantity must be greater than zero.")
+        return StockService.record_movement(
+            shop=shop,
+            item=item,
+            delta=total_sticks,
+            reason=StockMovementReason.PURCHASE,
+            unit_cost_paise=unit_cost_paise,
+            reference_id=reference_id,
+            notes=notes or f"Purchase: {boxes}box {packs}pack {sticks}stick",
+            user=user,
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def sell_cigarette(shop, item, boxes, packs, sticks, user=None, reference_id="", notes=""):
+        """
+        CIG-01: Atomically decrement cigarette stock. Raises ValidationError if insufficient.
+        Uses select_for_update to prevent race conditions.
+        """
+        total_sticks = boxes * item.sticks_per_box() + packs * item.sticks_per_pack + sticks
+        if total_sticks <= 0:
+            raise exceptions.ValidationError("Sale quantity must be greater than zero.")
+
+        # Lock ledger rows for this item to get a consistent sum
+        locked_qs = StockLedgerEntry.objects.select_for_update().filter(item=item)
+        current = locked_qs.aggregate(total=Sum('quantity_delta'))['total'] or 0
+
+        if total_sticks > current:
+            raise exceptions.ValidationError(
+                f"Insufficient stock: {current} sticks available, tried to sell {total_sticks}."
+            )
+        return StockService.record_movement(
+            shop=shop,
+            item=item,
+            delta=-total_sticks,
+            reason=StockMovementReason.SALE,
+            reference_id=reference_id,
+            notes=notes or f"Sale: {boxes}box {packs}pack {sticks}stick",
+            user=user,
+        )
+
 
 class StockAdjustmentService:
     @staticmethod

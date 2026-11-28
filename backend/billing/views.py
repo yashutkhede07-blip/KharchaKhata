@@ -177,7 +177,8 @@ class BillViewSet(ShopContextMixin, viewsets.ModelViewSet):
             f"------------------\n"
             f"Total: Rs {amount_rs}\n"
             f"Mode: {bill.payment_mode}\n"
-            f"Dhanyawad! Phir aaiye!"
+            f"Dhanyawad! Phir aaiye!\n"
+            f"Powered by Kharcha Khata"
         )
         wa_url = build_wa_me_url(phone, msg) if phone else f"https://wa.me/?text={urllib.parse.quote(msg)}"
 
@@ -210,7 +211,8 @@ class BillViewSet(ShopContextMixin, viewsets.ModelViewSet):
             f"------------------\n"
             f"Total: Rs {amount_rs}\n"
             f"Mode: {bill.payment_mode}\n"
-            f"Dhanyawad! Phir aaiye!"
+            f"Dhanyawad! Phir aaiye!\n"
+            f"Powered by Kharcha Khata"
         )
         encoded_msg = urllib.parse.quote(msg)
         wa_url = f"https://wa.me/{phone}?text={encoded_msg}" if phone else f"https://wa.me/?text={encoded_msg}"

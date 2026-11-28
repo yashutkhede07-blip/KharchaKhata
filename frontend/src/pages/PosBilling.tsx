@@ -6,53 +6,9 @@ import {
   PauseCircle, PlayCircle, Tag, AlertTriangle, Ban, Lock, CornerUpLeft
 } from 'lucide-react';
 import { db, getOrCreateDeviceId, type LocalBill } from '../db';
-import { apiFetch, getSessionShopId } from '../lib/api';
-
-interface Variant {
-  id: string;
-  name: string;
-  price: number;
-  stock: number;
-  unit: string;
-}
-
-interface CartItem {
-  id: string;
-  name: string;
-  price: number;
-  qty: number;
-  unit: string;
-  variantId?: string;
-  discountType?: 'PERCENT' | 'FLAT';
-  discountValue?: number;
-  discountPaise?: number;
-  discountReason?: string;
-}
-
-interface HeldBillRecord {
-  id: string;
-  label: string;
-  device_id: string;
-  customer?: string;
-  customer_name?: string;
-  cart_data: CartItem[];
-  notes?: string;
-  created_at: string;
-}
-
-interface CatalogItem {
-  id: string;
-  name: string;
-  name_en?: string;
-  name_hi?: string;
-  category: string;
-  price: number;
-  packPrice?: number;
-  stock: number;
-  unit: string;
-  quick_add_order?: number;
-  variants?: Variant[];
-}
+import { apiFetch, getSessionShopId } from '../services/apiClient';
+import type { Variant, CartItem, HeldBillRecord, CatalogItem } from '../features/pos/types';
+import { getLineSubtotal, getCartTotal, getChangeDue } from '../features/pos/cartMath';
 
 export const PosBilling: React.FC = () => {
   const { t } = useTranslation();
@@ -291,18 +247,7 @@ export const PosBilling: React.FC = () => {
     setCustomerPhone('');
   };
 
-  const getLineSubtotal = (item: CartItem) => {
-    const gross = item.price * item.qty;
-    let disc = 0;
-    if (item.discountType === 'PERCENT' && item.discountValue) {
-      disc = (gross * item.discountValue) / 100;
-    } else if (item.discountType === 'FLAT' && item.discountValue) {
-      disc = item.discountValue;
-    }
-    return Math.max(0, gross - disc);
-  };
-
-  const totalAmount = cart.reduce((sum, item) => sum + getLineSubtotal(item), 0);
+  const totalAmount = getCartTotal(cart);
 
   const handleHoldBill = async () => {
     if (!holdLabel.trim() || cart.length === 0) return;
@@ -461,10 +406,7 @@ export const PosBilling: React.FC = () => {
     }
   };
 
-  const changeDue =
-    paymentMode === 'CASH' && typeof tenderedCash === 'number' && tenderedCash >= totalAmount
-      ? tenderedCash - totalAmount
-      : 0;
+  const changeDue = getChangeDue(paymentMode, tenderedCash, totalAmount);
 
   // Handle Complete Sale
   const handleCheckout = async () => {

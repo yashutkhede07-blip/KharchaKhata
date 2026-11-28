@@ -19,5 +19,5 @@ class FileSMSBackend(BaseSMSBackend):
     def send_otp(self, phone: str, code: str) -> bool:
         timestamp = timezone.now().isoformat()
         with open(self.log_path, 'a', encoding='utf-8') as f:
-            f.write(f"[{timestamp}] Phone: {phone} | Code: {code}\n")
+            f.write(f"[{timestamp}] [Kharcha Khata] Phone: {phone} | Code: {code}\n")
         return True

@@ -20,34 +20,18 @@ from accounts.serializers import (
 )
 from accounts.sms import get_sms_backend
 from accounts.authentication import generate_tokens_for_user, decode_token, hash_token
+from accounts.services import (
+    check_device_limit_and_issue_tokens,
+    get_otp_max_attempts,
+    get_user_primary_shop,
+    is_phone_locked_out,
+    record_auth_audit,
+    set_phone_lockout,
+)
 from common.middleware import get_client_ip, is_ip_allowed
 from shops.models import Shop, ShopMember, Role
 from subscriptions.models import SubscriptionStatus, Plan
 from audit.models import AuditLogEntry, AuditAction
-
-OTP_LOCKOUT_SECONDS = 900          # 15-minute lockout after 3 bad attempts
-OTP_MAX_VERIFY_ATTEMPTS = 3        # PHON-07: max 3 attempts before lockout
-
-
-def _lockout_cache_key(phone: str) -> str:
-    return f"otp_lockout_{phone}"
-
-
-def _set_lockout(phone: str) -> None:
-    locked_until = (timezone.now() + timedelta(seconds=OTP_LOCKOUT_SECONDS)).timestamp()
-    cache.set(_lockout_cache_key(phone), locked_until, timeout=OTP_LOCKOUT_SECONDS + 60)
-
-
-def _is_locked_out(phone: str) -> bool:
-    locked_until = cache.get(_lockout_cache_key(phone))
-    if not locked_until:
-        return False
-    if isinstance(locked_until, (int, float)):
-        if timezone.now().timestamp() < locked_until:
-            return True
-        cache.delete(_lockout_cache_key(phone))
-        return False
-    return bool(locked_until)
 
 
 class SendOTPView(APIView):
@@ -59,7 +43,7 @@ class SendOTPView(APIView):
         phone = serializer.validated_data['phone']   # already E.164 (+91XXXXXXXXXX)
 
         # SEC-04: reject while phone is in lockout
-        if _is_locked_out(phone):
+        if is_phone_locked_out(phone):
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -121,7 +105,7 @@ class VerifyOTPView(APIView):
             )
 
         # Reject while phone is in lockout
-        if _is_locked_out(phone):
+        if is_phone_locked_out(phone):
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -133,34 +117,30 @@ class VerifyOTPView(APIView):
             return Response({'error': 'OTP has expired or is invalid.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if otp_record.is_locked:
-            _set_lockout(phone)
+            set_phone_lockout(phone)
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
+        max_attempts = get_otp_max_attempts()
         if otp_record.code != code:
             otp_record.attempts_count += 1
             otp_record.save(update_fields=['attempts_count'])
-            remaining = max(0, OTP_MAX_VERIFY_ATTEMPTS - otp_record.attempts_count)
+            remaining = max(0, max_attempts - otp_record.attempts_count)
 
-            if otp_record.attempts_count >= OTP_MAX_VERIFY_ATTEMPTS:
-                _set_lockout(phone)
-                # Audit log failed attempt
-                try:
-                    u = User.objects.filter(phone=phone).first()
-                    s = Shop.objects.filter(owner=u).first() if u else None
-                    AuditLogEntry.objects.create(
-                        shop=s,
-                        user=u,
-                        model_name='User',
-                        record_id=str(u.id) if u else phone,
-                        action=AuditAction.LOGIN_FAILED,
-                        notes=f"OTP verification locked out for {mask_phone(phone)}"
-                    )
-                except Exception:
-                    pass
-
+            if otp_record.attempts_count >= max_attempts:
+                set_phone_lockout(phone)
+                u = User.objects.filter(phone=phone).first()
+                s = get_user_primary_shop(u) if u else None
+                record_auth_audit(
+                    shop=s,
+                    user=u,
+                    model_name='User',
+                    record_id=str(u.id) if u else phone,
+                    action=AuditAction.LOGIN_FAILED,
+                    notes=f"OTP verification locked out for {mask_phone(phone)}",
+                )
                 return Response(
                     {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                     status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -176,109 +156,46 @@ class VerifyOTPView(APIView):
         otp_record.save(update_fields=['is_verified'])
 
         user, _ = User.objects.get_or_create(phone=phone)
-
-        # Tenant & Subscription Access Check (SEC-01, SEC-03)
-        user_shop = Shop.objects.filter(owner=user).first() or getattr(
-            ShopMember.objects.filter(user=user).select_related('shop').first(), 'shop', None
-        )
+        user_shop = get_user_primary_shop(user)
 
         if not user.is_superuser and user_shop:
             sub = getattr(user_shop, 'subscription', None)
             if sub and not sub.is_login_allowed():
-                # Suspended shops cannot log in (SEC-03)
-                try:
-                    AuditLogEntry.objects.create(
-                        shop=user_shop,
-                        user=user,
-                        model_name='User',
-                        record_id=str(user.id),
-                        action=AuditAction.LOGIN_FAILED,
-                        notes='Blocked login: shop is suspended by platform admin'
-                    )
-                except Exception:
-                    pass
-                return Response(
-                    {'error': 'This shop has been suspended by the platform administrator.'},
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
-        # Device limit check: max 2 active devices per login (SEC-02)
-        active_cutoff = timezone.now() - timedelta(days=30)
-        active_sessions = DeviceSession.objects.filter(
-            user=user,
-            revoked_at__isnull=True,
-            last_seen_at__gte=active_cutoff
-        )
-        active_device_ids = set(active_sessions.values_list('device_id', flat=True))
-
-        max_devices = 2
-        if user_shop and getattr(user_shop, 'subscription', None) and user_shop.subscription.plan:
-            max_devices = user_shop.subscription.plan.max_devices_per_login
-
-        if device_id not in active_device_ids and len(active_device_ids) >= max_devices:
-            try:
-                AuditLogEntry.objects.create(
+                record_auth_audit(
                     shop=user_shop,
                     user=user,
                     model_name='User',
                     record_id=str(user.id),
                     action=AuditAction.LOGIN_FAILED,
-                    notes=f"Device limit exceeded ({len(active_device_ids)}/{max_devices}) for device {device_id[:8]}"
+                    notes='Blocked login: shop is suspended by platform admin',
                 )
-            except Exception:
-                pass
-            return Response(
-                {'error': f"This account is already active on {max_devices} devices. Log out from one device to continue."},
-                status=status.HTTP_403_FORBIDDEN
-            )
+                return Response(
+                    {'error': 'This shop has been suspended by the platform administrator.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
-        # Issue JWT tokens (15-min access, 30-day rotating refresh)
-        tokens = generate_tokens_for_user(user, device_id=device_id, device_name=device_name)
-
-        # Update or create DeviceSession with hashed tokens
-        device_session, _ = DeviceSession.objects.update_or_create(
+        tokens, limit_error = check_device_limit_and_issue_tokens(
             user=user,
+            user_shop=user_shop,
             device_id=device_id,
-            defaults={
-                'shop': user_shop,
-                'user_agent': user_agent,
-                'ip_address': ip,
-                'session_token_hash': tokens['access_hash'],
-                'refresh_token_hash': tokens['refresh_hash'],
-                'last_seen_at': timezone.now(),
-                'revoked_at': None
-            }
+            device_name=device_name,
+            ip=ip,
+            user_agent=user_agent,
         )
+        if limit_error:
+            return Response({'error': limit_error}, status=status.HTTP_403_FORBIDDEN)
 
-        # Legacy ActiveSession record for backwards-compatibility
-        ActiveSession.objects.update_or_create(
-            user=user,
-            device_id=device_id,
-            defaults={
-                'device_name': device_name,
-                'jti': tokens['access_jti'],
-                'ip_address': ip
-            }
-        )
-
-        # Audit log staff login
-        try:
-            AuditLogEntry.objects.create(
-                shop=user_shop,
-                user=user,
-                model_name='User',
-                record_id=str(user.id),
-                action=AuditAction.STAFF_LOGIN,
-                new_values={'device_id': device_id, 'ip': mask_ip(ip)},
-                notes='Staff logged in via OTP'
-            )
-        except Exception:
-            pass
+        # Determine the user's role in this shop so the frontend can gate UI.
+        role_value = 'owner'
+        if user_shop and user_shop.owner != user:
+            member = ShopMember.objects.filter(shop=user_shop, user=user).first()
+            role_value = member.role if member else 'owner'
 
         return Response({
             'tokens': tokens,
             'user': UserSerializer(user).data,
             'shop_id': str(user_shop.id) if user_shop else None,
+            'role': role_value,
         }, status=status.HTTP_200_OK)
 
 
@@ -511,10 +428,17 @@ class PlatformAdminLoginView(APIView):
         except Exception:
             pass
 
+        # Determine the user's role in this shop so the frontend can gate UI.
+        role_value = 'owner'
+        if user_shop and user_shop.owner != user:
+            member = ShopMember.objects.filter(shop=user_shop, user=user).first()
+            role_value = member.role if member else 'owner'
+
         return Response({
             'tokens': tokens,
             'user': UserSerializer(user).data,
             'shop_id': str(user_shop.id) if user_shop else None,
+            'role': role_value,
         }, status=status.HTTP_200_OK)
 
 

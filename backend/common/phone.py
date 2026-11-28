@@ -1,7 +1,7 @@
 """
 common/phone.py
 ---------------
-Central module for Indian E.164 phone number handling across SmokerKhata.
+Central module for Indian E.164 phone number handling across Kharcha Khata.
 Provides normalization, validation, masking, WhatsApp link generation,
 and a logging.Filter that redacts phone numbers from application logs.
 """
