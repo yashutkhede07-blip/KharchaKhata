@@ -64,6 +64,8 @@ class ItemViewSet(ShopContextMixin, viewsets.ModelViewSet):
             return Item.objects.none()
 
         qs = Item.objects.filter(shop=shop)
+        if self.request.query_params.get('include_legacy') != 'true':
+            qs = qs.filter(seeded_legacy=False)
         category_id = self.request.query_params.get('category')
         if category_id:
             qs = qs.filter(category_id=category_id)

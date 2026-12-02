@@ -135,7 +135,7 @@ export const Customers: React.FC = () => {
           <div className="flex items-center space-x-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t('customers')}</h1>
             <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300">
-              Udhaar Ledger
+              {t('creditLedger')}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-muted mt-1">
@@ -155,7 +155,7 @@ export const Customers: React.FC = () => {
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 border border-border bg-surface rounded-2xl space-y-1">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">Total Market Udhaar Due</span>
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider">{t('totalCreditDue')}</span>
           <div className="text-3xl font-extrabold text-amber-600 dark:text-amber-400 font-mono">
             ₹{totalDue.toFixed(2)}
           </div>
@@ -269,7 +269,7 @@ export const Customers: React.FC = () => {
                       setTxnType('GAVE');
                     }}
                     className="px-3 py-2 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-700 dark:text-rose-300 font-bold text-xs rounded-xl border border-rose-200 dark:border-rose-900/50 flex items-center space-x-1 transition-colors cursor-pointer"
-                    title="Give Credit / Udhaar"
+                    title="Give Credit"
                   >
                     <ArrowDownLeft className="w-3.5 h-3.5" />
                     <span>{t('gaveUdhaar')}</span>
@@ -282,7 +282,7 @@ export const Customers: React.FC = () => {
                       setTxnType('GOT');
                     }}
                     className="px-3 py-2 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 font-bold text-xs rounded-xl border border-emerald-200 dark:border-emerald-900/50 flex items-center space-x-1 transition-colors cursor-pointer"
-                    title="Received Payment"
+                    title="Record Payment"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" />
                     <span>{t('gotPayment')}</span>
@@ -301,7 +301,7 @@ export const Customers: React.FC = () => {
                   {/* WhatsApp Reminder */}
                   {c.due > 0 && c.phone && !c.is_phone_masked && (
                     <a
-                      href={c.wa_me_url || `https://wa.me/91${c.phone.replace(/\D/g, '')}?text=Namaste%20${encodeURIComponent(c.name)},%20aapka%20baki%20Rs%20${c.due.toFixed(2)}%20hai.%20Kripya%20bhugtan%20karein.%20Dhanyawad!`}
+                      href={c.wa_me_url || `https://wa.me/91${c.phone.replace(/\D/g, '')}?text=Hello%20${encodeURIComponent(c.name)},%20your%20outstanding%20balance%20is%20Rs%20${c.due.toFixed(2)}.%20Please%20make%20the%20payment.%20Thank%20you!`}
                       target="_blank"
                       rel="noreferrer"
                       className="p-2.5 rounded-xl border border-border bg-background hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-600 transition-colors shadow-2xs cursor-pointer"
@@ -324,7 +324,7 @@ export const Customers: React.FC = () => {
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div>
                 <span className="font-extrabold text-base text-foreground">
-                  {txnType === 'GAVE' ? '🔴 Give Udhaar (Credit)' : '🟢 Received Payment'}
+                  {txnType === 'GAVE' ? `🔴 ${t('giveCredit')}` : `🟢 ${t('recordPayment')}`}
                 </span>
                 <span className="text-xs text-muted block">{activeCustomer.name}</span>
               </div>
@@ -386,7 +386,7 @@ export const Customers: React.FC = () => {
                   txnType === 'GAVE' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
-                {txnType === 'GAVE' ? 'Confirm Udhaar (+)' : 'Confirm Payment Received (-)'}
+                {txnType === 'GAVE' ? t('confirmCredit') : t('confirmPayment')}
               </button>
             </form>
           </div>
@@ -398,7 +398,7 @@ export const Customers: React.FC = () => {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
           <div className="w-full max-w-sm bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center border-b border-border pb-3">
-              <span className="font-extrabold text-base text-foreground">Create Customer Khata</span>
+              <span className="font-extrabold text-base text-foreground">Create Customer Account</span>
               <button
                 onClick={() => setShowAddModal(false)}
                 className="p-1 rounded-lg hover:bg-surfaceHover text-muted cursor-pointer"
@@ -438,7 +438,7 @@ export const Customers: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-muted block mb-1">Opening Udhaar Balance (₹)</label>
+                <label className="text-xs font-bold text-muted block mb-1">{t('openingCreditBalance')}</label>
                 <input
                   type="number"
                   placeholder="0.00"

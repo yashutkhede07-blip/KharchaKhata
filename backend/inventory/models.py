@@ -61,6 +61,7 @@ class Item(ShopScopedModel):
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
     hsn_code = models.CharField(max_length=20, blank=True, default='')
     is_active = models.BooleanField(default=True)
+    seeded_legacy = models.BooleanField(default=False, db_index=True)
     is_quick_add = models.BooleanField(default=False)
     quick_add_order = models.PositiveIntegerField(default=0)
     low_stock_threshold = models.IntegerField(default=5)

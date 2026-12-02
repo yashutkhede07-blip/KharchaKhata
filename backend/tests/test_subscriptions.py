@@ -52,13 +52,13 @@ def sub_setup(db):
 @pytest.mark.django_db
 def test_trial_auto_provision_and_expiry(sub_setup):
     """
-    SUBS-01, SUBS-07, SUBS-08: 14-day trial auto-assignment and write access logic.
+    SUBS-01, SUBS-07, SUBS-08: 7-day trial auto-assignment and write access logic.
     """
     shop = sub_setup['shop']
     sub = SubscriptionService.create_trial_subscription(shop)
 
     assert sub.status == SubscriptionStatus.TRIAL
-    assert (sub.trial_end - sub.trial_start).days == 14
+    assert (sub.trial_end - sub.trial_start).days == 7
     assert sub.is_write_allowed() is True
 
     # Simulate expired trial within 5-day grace period

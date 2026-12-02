@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.contrib.auth.hashers import make_password, check_password
 from django.utils import timezone
 from common.models import UUIDModel, TimeStampedModel, SoftDeleteModel
 
@@ -30,6 +31,7 @@ class User(AbstractBaseUser, PermissionsMixin, UUIDModel, TimeStampedModel, Soft
     Custom user model indexed by 10-digit Indian phone number.
     """
     phone = models.CharField(max_length=15, unique=True, db_index=True)
+    email = models.EmailField(max_length=255, unique=True, null=True, blank=True, db_index=True)
     full_name = models.CharField(max_length=150, blank=True)
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
@@ -44,10 +46,12 @@ class User(AbstractBaseUser, PermissionsMixin, UUIDModel, TimeStampedModel, Soft
 
 class OTP(UUIDModel, TimeStampedModel):
     """
-    Database-backed phone OTP store with attempt locking and expiration.
+    Database-backed phone and email OTP store with hashed codes, attempt locking and expiration.
     """
     phone = models.CharField(max_length=15, db_index=True)
-    code = models.CharField(max_length=6)
+    email = models.EmailField(max_length=255, blank=True, default='', db_index=True)
+    code = models.CharField(max_length=128, blank=True, default='')  # Kept for schema compatibility; plain code never stored
+    code_hash = models.CharField(max_length=128, blank=True, default='', db_index=True)
     attempts_count = models.PositiveSmallIntegerField(default=0)
     is_verified = models.BooleanField(default=False)
     expires_at = models.DateTimeField(db_index=True)
@@ -55,6 +59,7 @@ class OTP(UUIDModel, TimeStampedModel):
     class Meta:
         indexes = [
             models.Index(fields=['phone', 'created_at']),
+            models.Index(fields=['email', 'created_at']),
         ]
 
     @property
@@ -64,6 +69,18 @@ class OTP(UUIDModel, TimeStampedModel):
     @property
     def is_locked(self):
         return self.attempts_count >= 3
+
+    def save(self, *args, **kwargs):
+        # Never persist plaintext OTP code in the database.
+        if self.code and not self.code_hash:
+            self.code_hash = make_password(self.code)
+        self.code = ''
+        super().save(*args, **kwargs)
+
+    def verify_code(self, raw_code: str) -> bool:
+        if not self.code_hash or not raw_code:
+            return False
+        return check_password(str(raw_code).strip(), self.code_hash)
 
 class TokenBlocklist(UUIDModel, TimeStampedModel):
     """
@@ -97,6 +114,7 @@ class DeviceSession(UUIDModel, TimeStampedModel):
     Stored hashed tokens, IP (masked in logs), last_seen_at, revoked_at.
     """
     device_id = models.CharField(max_length=128, db_index=True)
+    device_name = models.CharField(max_length=128, blank=True, default='')
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='device_sessions')
     shop = models.ForeignKey('shops.Shop', on_delete=models.CASCADE, null=True, blank=True, related_name='device_sessions')
     user_agent = models.TextField(blank=True, default='')

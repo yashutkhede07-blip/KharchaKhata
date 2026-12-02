@@ -53,6 +53,27 @@ class ProrationPreviewView(ShopContextMixin, views.APIView):
         return Response(result)
 
 
+class CreateCheckoutView(ShopContextMixin, views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        shop = self.get_shop()
+        plan_id = request.data.get('plan_id')
+        plan = get_object_or_404(Plan, id=plan_id, is_active=True)
+
+        try:
+            checkout_data = SubscriptionService.create_razorpay_order(shop, plan)
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except Exception:
+            return Response(
+                {'error': 'Unable to initiate Razorpay checkout right now. Please try again.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(checkout_data, status=status.HTTP_200_OK)
+
+
 class RazorpayWebhookView(views.APIView):
     permission_classes = [permissions.AllowAny]
 

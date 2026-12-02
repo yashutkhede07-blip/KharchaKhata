@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Plus, Search, X, Percent, UploadCloud, FileSpreadsheet,
@@ -97,78 +97,38 @@ export const Items: React.FC = () => {
     'Maggi and Snacks', 'Prepared Food', 'Chai', 'Others'
   ];
 
-  const [items, setItems] = useState<CatalogItem[]>([
-    {
-      id: '1',
-      name_en: 'Gold Flake Kings',
-      name_hi: 'गोल्ड फ्लेक किंग्स',
-      category: 'Cigarette',
-      brand: 'ITC',
-      variant_flavor: 'Kings',
-      pack_size: '10s',
-      unit: 'pack',
-      price: 180.00,
-      cost: 150.00,
-      mrp: 180.00,
-      barcode: '890123450001',
-      active: true,
-      is_quick_add: true,
-      quick_add_order: 1,
-      variants: [
-        { id: 'v1', name: 'Loose Stick', price: 18.00, cost: 15.00, mrp: 18.00, stock: 45 },
-        { id: 'v2', name: 'Pack (10s)', price: 180.00, cost: 150.00, mrp: 180.00, stock: 12 },
-      ]
-    },
-    {
-      id: '2',
-      name_en: 'Classic Milds',
-      name_hi: 'क्लासिक माइल्ड्स',
-      category: 'Cigarette',
-      brand: 'ITC',
-      unit: 'pack',
-      price: 200.00,
-      cost: 165.00,
-      mrp: 200.00,
-      barcode: '890123450002',
-      active: true,
-      is_quick_add: true,
-      quick_add_order: 2,
-    },
-    {
-      id: '3',
-      name_en: 'Thums Up 250ml',
-      name_hi: 'थम्स अप 250ml',
-      category: 'Cold Drink',
-      brand: 'Coca-Cola',
-      unit: 'pc',
-      price: 20.00,
-      cost: 16.50,
-      mrp: 20.00,
-      barcode: '890123450003',
-      active: true,
-      is_quick_add: true,
-      quick_add_order: 3,
-    },
-    {
-      id: '4',
-      name_en: 'Maggi 2-Minute Noodles',
-      name_hi: 'मैगी नूडल्स',
-      category: 'Maggi and Snacks',
-      brand: 'Nestle',
-      unit: 'pack',
-      price: 14.00,
-      cost: 11.20,
-      mrp: 14.00,
-      barcode: '890123450004',
-      active: true,
-      is_quick_add: false,
-      quick_add_order: 4,
-      variants: [
-        { id: 'mv1', name: 'Masala', price: 14.00, cost: 11.20, mrp: 14.00, stock: 36 },
-        { id: 'mv2', name: 'Special Chicken', price: 20.00, cost: 15.00, mrp: 20.00, stock: 18 },
-      ]
-    },
-  ]);
+  const [items, setItems] = useState<CatalogItem[]>([]);
+
+  useEffect(() => {
+    if (typeof localStorage === 'undefined' || !localStorage.getItem('sk_access')) return;
+    apiFetch('/api/inventory/items/')
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.results || [];
+        if (Array.isArray(list)) {
+          setItems(
+            list.map((it: any) => ({
+              id: String(it.id),
+              name_en: it.name_en || it.name || '',
+              name_hi: it.name_hi || undefined,
+              category: it.category_name || 'Others',
+              brand: it.brand || undefined,
+              variant_flavor: it.variant_flavor || undefined,
+              pack_size: it.pack_size || undefined,
+              unit: it.unit || 'pc',
+              price: (it.selling_price_paise || 0) / 100,
+              cost: (it.cost_price_paise || 0) / 100,
+              mrp: it.mrp_paise != null ? it.mrp_paise / 100 : undefined,
+              barcode: it.barcode || undefined,
+              active: it.is_active !== false,
+              is_quick_add: Boolean(it.is_quick_add),
+              quick_add_order: it.quick_add_order || 0,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const resetForm = () => {
     setNameEn(''); setNameHi(''); setBrand(''); setVariantFlavor('');
@@ -184,12 +144,12 @@ export const Items: React.FC = () => {
 
     // Client validation
     const errors: Record<string, string> = {};
-    if (!nameEn.trim()) errors.name_en = 'Product ka naam zaroori hai';
+    if (!nameEn.trim()) errors.name_en = t('productNameRequired');
     const sellingPaise = price ? Math.round(parseFloat(price) * 100) : 0;
-    if (!price || sellingPaise <= 0) errors.selling_price = 'Selling price 0 se zyada hona chahiye';
+    if (!price || sellingPaise <= 0) errors.selling_price = t('sellingPricePositive');
     const costPaise = cost ? Math.round(parseFloat(cost) * 100) : 0;
     if (costPaise > sellingPaise && sellingPaise > 0) {
-      setCostWarning('Cost price selling price se zyada hai — thik karein?');
+      setCostWarning(t('costHigherWarning'));
     } else {
       setCostWarning('');
     }
@@ -235,11 +195,11 @@ export const Items: React.FC = () => {
       if (!resp.ok) {
         // Map server field errors to formErrors
         const serverErrors: Record<string, string> = {};
-        if (data.barcode) serverErrors.barcode = `Barcode pehle se is shop ke ek product pe hai`;
-        if (data.name || data.name_en) serverErrors.name_en = Array.isArray(data.name || data.name_en) ? (data.name || data.name_en)[0] : 'Yeh naam pehle se hai';
+        if (data.barcode) serverErrors.barcode = t('barcodeExists');
+        if (data.name || data.name_en) serverErrors.name_en = Array.isArray(data.name || data.name_en) ? (data.name || data.name_en)[0] : t('nameExists');
         if (data.selling_price_paise) serverErrors.selling_price = data.selling_price_paise[0];
         if (data.detail) serverErrors._general = data.detail;
-        if (Object.keys(serverErrors).length === 0) serverErrors._general = 'Kuch galat hua. Dobara koshish karein.';
+        if (Object.keys(serverErrors).length === 0) serverErrors._general = t('generalError');
         setFormErrors(serverErrors);
         setSaving(false);
         return;
@@ -303,7 +263,7 @@ export const Items: React.FC = () => {
       resetForm();
       setShowAddModal(false);
     } catch {
-      setFormErrors({ _general: 'Network error — Internet check karein.' });
+      setFormErrors({ _general: t('networkError') });
     } finally {
       setSaving(false);
     }
@@ -447,7 +407,7 @@ export const Items: React.FC = () => {
             className="h-11 px-5 bg-foreground text-background font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch text-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>Naya product</span>
+            <span>{t('addProduct')}</span>
           </button>
           )}
         </div>
@@ -578,8 +538,8 @@ export const Items: React.FC = () => {
           <div className="w-full max-w-lg bg-surface border border-border rounded-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div>
-                <span className="font-extrabold text-base text-foreground">Naya product</span>
-                <span className="text-xs text-muted block">Catalog mein naya item add karein</span>
+                <span className="font-extrabold text-base text-foreground">{t('addProduct')}</span>
+                <span className="text-xs text-muted block">{t('addProductSubtitle')}</span>
               </div>
               <button
                 onClick={() => { setShowAddModal(false); resetForm(); }}
@@ -789,7 +749,7 @@ export const Items: React.FC = () => {
                   className="w-4 h-4 rounded border-border"
                 />
                 <label htmlFor="quickAdd" className="text-xs font-bold text-foreground cursor-pointer">
-                  POS quick-add grid mein pin karein
+                  {t('pinToQuickAdd')}
                 </label>
               </div>
 
@@ -798,7 +758,7 @@ export const Items: React.FC = () => {
                 disabled={saving || !nameEn.trim() || !price}
                 className="w-full h-12 bg-foreground text-background font-extrabold rounded-xl transition-all active:scale-[0.99] disabled:opacity-40 cursor-pointer mt-2"
               >
-                {saving ? 'Saving...' : 'Hisaab save karo'}
+                {saving ? 'Saving...' : t('save')}
               </button>
             </form>
           </div>

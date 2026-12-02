@@ -56,154 +56,36 @@ export const PosBilling: React.FC = () => {
     'Maggi and Snacks', 'Prepared Food', 'Chai', 'Others'
   ];
 
-  const catalog: CatalogItem[] = [
-    {
-      id: '1',
-      name: 'Gold Flake Kings',
-      name_en: 'Gold Flake Kings',
-      name_hi: 'गोल्ड फ्लेक किंग्स',
-      category: 'Cigarette',
-      price: 18.00,
-      packPrice: 180.00,
-      stock: 84,
-      unit: 'Stick',
-      quick_add_order: 1,
-      variants: [
-        { id: 'v1', name: 'Loose Stick', price: 18.00, stock: 84, unit: 'Stick' },
-        { id: 'v2', name: 'Full Pack (10s)', price: 180.00, stock: 12, unit: 'Pack' },
-      ]
-    },
-    {
-      id: '2',
-      name: 'Classic Milds',
-      name_en: 'Classic Milds',
-      name_hi: 'क्लासिक माइल्ड्स',
-      category: 'Cigarette',
-      price: 20.00,
-      packPrice: 200.00,
-      stock: 6,
-      unit: 'Stick',
-      quick_add_order: 2,
-    },
-    {
-      id: '3',
-      name: 'Marlboro Gold Lights',
-      name_en: 'Marlboro Gold Lights',
-      name_hi: 'मार्लबोरो लाइट्स',
-      category: 'Cigarette',
-      price: 20.00,
-      packPrice: 200.00,
-      stock: 45,
-      unit: 'Stick',
-      quick_add_order: 3,
-    },
-    {
-      id: '4',
-      name: 'Wills Navy Cut',
-      name_en: 'Wills Navy Cut',
-      name_hi: 'नेवी कट',
-      category: 'Cigarette',
-      price: 12.00,
-      packPrice: 120.00,
-      stock: 120,
-      unit: 'Stick',
-      quick_add_order: 4,
-    },
-    {
-      id: '5',
-      name: 'Thums Up 250ml (Cold)',
-      name_en: 'Thums Up 250ml',
-      name_hi: 'थम्स अप 250ml',
-      category: 'Cold Drink',
-      price: 20.00,
-      stock: 4,
-      unit: 'Bottle',
-      quick_add_order: 5,
-    },
-    {
-      id: '6',
-      name: 'Coca Cola 250ml Can',
-      name_en: 'Coca Cola Can',
-      category: 'Cold Drink',
-      price: 40.00,
-      stock: 24,
-      unit: 'Can',
-      quick_add_order: 6,
-    },
-    {
-      id: '7',
-      name: 'Sting Energy 250ml',
-      name_en: 'Sting Energy',
-      category: 'Cold Drink',
-      price: 20.00,
-      stock: 32,
-      unit: 'Bottle',
-      quick_add_order: 7,
-    },
-    {
-      id: '8',
-      name: 'Maggi 2-Minute Noodles',
-      name_en: 'Maggi Noodles',
-      name_hi: 'मैगी नूडल्स',
-      category: 'Maggi and Snacks',
-      price: 14.00,
-      stock: 40,
-      unit: 'Pack',
-      quick_add_order: 8,
-      variants: [
-        { id: 'mv1', name: 'Masala Pack', price: 14.00, stock: 28, unit: 'Pack' },
-        { id: 'mv2', name: 'Special Chicken Pack', price: 20.00, stock: 12, unit: 'Pack' },
-        { id: 'mv3', name: 'Cooked Hot Bowl', price: 35.00, stock: 999, unit: 'Plate' },
-      ]
-    },
-    {
-      id: '9',
-      name: 'Adrak Masala Chai',
-      name_en: 'Masala Chai',
-      name_hi: 'अदरक मसाला चाय',
-      category: 'Chai',
-      price: 12.00,
-      stock: 999,
-      unit: 'Cup',
-      quick_add_order: 9,
-    },
-    {
-      id: '10',
-      name: 'Lays Magic Masala (Blue)',
-      name_en: 'Lays Magic Masala',
-      category: 'Chips',
-      price: 10.00,
-      stock: 36,
-      unit: 'Pack',
-      quick_add_order: 10,
-    },
-    {
-      id: '11',
-      name: 'Parle-G Gold Biscuit',
-      name_en: 'Parle-G Gold',
-      category: 'Biscuit',
-      price: 10.00,
-      stock: 50,
-      unit: 'Pack',
-      quick_add_order: 11,
-    },
-    {
-      id: '12',
-      name: 'Rajnigandha Silver',
-      name_en: 'Rajnigandha Silver',
-      name_hi: 'रजनीगंधा',
-      category: 'Others',
-      price: 40.00,
-      stock: 50,
-      unit: 'Pouch',
-      quick_add_order: 12,
-    },
-  ];
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
 
-  const [cart, setCart] = useState<CartItem[]>([
-    { id: '1', name: 'Gold Flake Kings', price: 18.00, qty: 2, unit: 'Stick' },
-    { id: '9', name: 'Adrak Masala Chai', price: 12.00, qty: 1, unit: 'Cup' },
-  ]);
+  useEffect(() => {
+    if (typeof localStorage === 'undefined' || !localStorage.getItem('sk_access')) return;
+    apiFetch('/api/inventory/items/')
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.results || [];
+        if (Array.isArray(list)) {
+          setCatalog(
+            list
+              .filter((it: any) => it.is_active !== false && !it.seeded_legacy)
+              .map((it: any) => ({
+                id: String(it.id),
+                name: it.name_en || it.name || '',
+                name_en: it.name_en || it.name || '',
+                name_hi: it.name_hi || undefined,
+                category: it.category_name || 'Others',
+                price: (it.selling_price_paise || 0) / 100,
+                stock: it.current_stock ?? 0,
+                unit: it.unit || 'pc',
+                quick_add_order: it.quick_add_order || 0,
+              }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const [cart, setCart] = useState<CartItem[]>([]);
 
   const addToCart = (item: CatalogItem, variant?: Variant) => {
     const itemPrice = variant ? variant.price : item.price;
@@ -363,8 +245,8 @@ export const PosBilling: React.FC = () => {
       // Fallback
     }
     const defaultUrl = customerPhone
-      ? `https://wa.me/91${customerPhone.replace(/\D/g, '')}?text=Namaste!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`
-      : `https://wa.me/?text=Namaste!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`;
+      ? `https://wa.me/91${customerPhone.replace(/\D/g, '')}?text=Hello!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`
+      : `https://wa.me/?text=Hello!%20Your%20bill%20from%20Sharma%20Kirana%20is%20Rs%20${(completedBill.final_amount_paise / 100).toFixed(2)}.%20Bill%20No:%20${completedBill.bill_number}`;
     window.open(defaultUrl, '_blank');
   };
 
@@ -750,7 +632,7 @@ export const PosBilling: React.FC = () => {
             <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-xl space-y-2">
               <div className="flex items-center space-x-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                 <UserCheck className="w-4 h-4" />
-                <span>Link Udhaar to Customer Ledger</span>
+                <span>{t('linkCreditLedger')}</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -892,7 +774,7 @@ export const PosBilling: React.FC = () => {
               </p>
               {billStatus === 'CANCELLED' && (
                 <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                  Stock Restored & Udhaar Reversed
+                  {t('stockRestoredCreditReversed')}
                 </span>
               )}
               {(completedBill as any).has_stock_conflict && (
@@ -1163,7 +1045,7 @@ export const PosBilling: React.FC = () => {
               </button>
             </div>
             <p className="text-xs text-muted">
-              Cancelling restores item inventory quantities and reverses customer Udhaar balance. Allowed only on the same day.
+              {t('cancelBillWarning')}
             </p>
             {cancelError && (
               <div className="p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300 font-medium flex items-start space-x-1.5">

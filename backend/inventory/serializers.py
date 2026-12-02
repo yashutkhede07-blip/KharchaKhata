@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db.models import Sum
 from rest_framework import serializers
 from inventory.models import (
@@ -68,12 +69,33 @@ class ItemSerializer(serializers.ModelSerializer):
             'id', 'shop', 'category', 'category_title', 'category_name',
             'name', 'name_en', 'name_hi', 'brand', 'variant_flavor', 'pack_size',
             'barcode', 'selling_price_paise', 'cost_price_paise', 'mrp_paise',
-            'gst_rate', 'hsn_code', 'is_active', 'is_quick_add', 'quick_add_order',
+            'gst_rate', 'hsn_code', 'is_active', 'seeded_legacy', 'is_quick_add', 'quick_add_order',
             'low_stock_threshold', 'unit', 'pieces_per_pack',
             'sticks_per_pack', 'packs_per_box', 'low_stock_threshold_boxes',
             'variants', 'current_stock', 'stick_breakdown', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'shop', 'created_at', 'updated_at']
+
+    def to_internal_value(self, data):
+        mutable = data.copy() if hasattr(data, 'copy') else dict(data)
+        for rupee_key, paise_key in (
+            ('selling_price', 'selling_price_paise'),
+            ('cost_price', 'cost_price_paise'),
+            ('mrp', 'mrp_paise'),
+        ):
+            if rupee_key in mutable and paise_key not in mutable:
+                raw_val = mutable.pop(rupee_key)
+                if raw_val in (None, ''):
+                    if paise_key == 'mrp_paise':
+                        mutable[paise_key] = None
+                else:
+                    try:
+                        mutable[paise_key] = int(
+                            (Decimal(str(raw_val)) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+                        )
+                    except (InvalidOperation, ValueError, TypeError):
+                        raise serializers.ValidationError({rupee_key: f"Invalid rupee amount for {rupee_key}."})
+        return super().to_internal_value(mutable)
 
     def validate(self, attrs):
         if not attrs.get('name') and not attrs.get('name_en') and not self.instance:

@@ -27,6 +27,7 @@ class Plan(UUIDModel, TimeStampedModel):
     max_devices_per_login = models.PositiveIntegerField(default=2)
     backup_retention_days = models.PositiveIntegerField(default=90)
     export_access = models.BooleanField(default=True)
+    is_best_value = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -72,6 +73,7 @@ class Subscription(UUIDModel, TimeStampedModel):
     current_period_start = models.DateTimeField(null=True, blank=True)
     current_period_end = models.DateTimeField(null=True, blank=True)
     grace_end = models.DateTimeField(null=True, blank=True)
+    razorpay_order_id = models.CharField(max_length=100, blank=True, default='')
     razorpay_subscription_id = models.CharField(max_length=100, blank=True)
     play_billing_purchase_token = models.CharField(max_length=255, blank=True)
 
@@ -108,11 +110,7 @@ class Subscription(UUIDModel, TimeStampedModel):
             return True
 
         if self.status == SubscriptionStatus.TRIAL:
-            if now <= self.trial_end:
-                return True
-            if self.grace_end and now <= self.grace_end:
-                return True
-            return False
+            return now <= self.trial_end
 
         if self.status == SubscriptionStatus.GRACE:
             if self.grace_end and now <= self.grace_end:

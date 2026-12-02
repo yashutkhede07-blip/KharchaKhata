@@ -30,15 +30,7 @@ export const Stock: React.FC = () => {
   const [auditSuccess, setAuditSuccess] = useState('');
   const [auditError, setAuditError] = useState('');
 
-  const [stockItems, setStockItems] = useState<StockItem[]>([
-    { id: '1', name: 'Gold Flake Kings', category: 'Cigarettes', current: 120, threshold: 30, status: 'IN_STOCK', unit: 'Sticks' },
-    { id: '2', name: 'Classic Milds', category: 'Cigarettes', current: 6, threshold: 25, status: 'LOW_STOCK', unit: 'Sticks' },
-    { id: '3', name: 'Thums Up 250ml', category: 'Cold Drinks', current: 4, threshold: 18, status: 'LOW_STOCK', unit: 'Bottles' },
-    { id: '4', name: 'Marlboro Lights', category: 'Cigarettes', current: 8, threshold: 20, status: 'LOW_STOCK', unit: 'Sticks' },
-    { id: '5', name: 'Maggi Packets', category: 'Chai & Food', current: 48, threshold: 12, status: 'IN_STOCK', unit: 'Packs' },
-    { id: '6', name: 'Lays Magic Masala', category: 'Snacks', current: 36, threshold: 15, status: 'IN_STOCK', unit: 'Packs' },
-    { id: '7', name: 'Sting Energy', category: 'Cold Drinks', current: 32, threshold: 12, status: 'IN_STOCK', unit: 'Bottles' },
-  ]);
+  const [stockItems, setStockItems] = useState<StockItem[]>([]);
 
   const lowStockCount = stockItems.filter((i) => i.status === 'LOW_STOCK').length;
 
@@ -170,7 +162,7 @@ export const Stock: React.FC = () => {
 
           {lowStockCount > 0 && (
             <a
-              href={`https://wa.me/?text=Namaste%20Distributor!%20Need%20stock%20reorder%20for%20Sharma%20Kirana:%0A${lowItemsText}`}
+              href={`https://wa.me/?text=Hello%20Distributor!%20Need%20stock%20reorder%20for%20Sharma%20Kirana:%0A${lowItemsText}`}
               target="_blank"
               rel="noreferrer"
               className="h-11 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center space-x-2 shadow-xs transition-all active:scale-95 cursor-pointer min-h-touch"

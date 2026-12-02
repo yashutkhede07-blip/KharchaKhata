@@ -61,15 +61,16 @@ def test_devices_endpoint_role_checks_and_revoke_401(part_b_setup):
     )
     assert r2.status_code == 200
 
-    # 3rd device rejected
+    # 3rd device returns 409 Conflict with active device list
     OTP.objects.create(phone=owner.phone, code='333333', expires_at=timezone.now() + timedelta(minutes=5))
     r3 = client.post(
         '/api/auth/otp/verify/',
         {'phone': owner.phone, 'code': '333333'},
         HTTP_X_DEVICE_ID='33333333-3333-4333-8333-333333333333',
     )
-    assert r3.status_code == 403
-    assert r3.data['error'] == 'This account is already active on 2 devices. Log out from one device to continue.'
+    assert r3.status_code == 409
+    assert r3.data['error'] == 'This account is active on 2 devices. Log out from one to continue.'
+    assert len(r3.data['active_devices']) == 2
 
     # Cashier logs in on 1 device
     OTP.objects.create(phone=cashier.phone, code='444444', expires_at=timezone.now() + timedelta(minutes=5))

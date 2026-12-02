@@ -5,13 +5,26 @@ from shops.models import Shop, ShopMember
 class EnforceSubscriptionStatus(permissions.BasePermission):
     """
     SUBS-07, SUBS-08, SUBS-09, SEC-03:
-    Allows SAFE methods (GET, HEAD, OPTIONS) and export endpoints.
-    Blocks mutating methods (POST, PUT, PATCH, DELETE) with 403 Forbidden
-    if the subscription has expired and exceeded the 5-day grace period,
-    or if the shop is suspended.
+    Allows SAFE methods (GET, HEAD, OPTIONS), subscription checkout/management,
+    auth endpoints, and export endpoints.
+    Blocks mutating methods (POST, PUT, PATCH, DELETE) with 403 SUBSCRIPTION_REQUIRED
+    once the 7-day trial expires without an active plan or if the shop is suspended.
     """
+    code = 'SUBSCRIPTION_REQUIRED'
+    message = 'Subscription required. Your free trial has ended; please choose a plan to continue.'
+
+    EXEMPT_PATH_PREFIXES = (
+        '/api/subscriptions/',
+        '/api/auth/',
+        '/api/devices/',
+        '/api/reports/',
+    )
+
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
+            return True
+
+        if any(request.path.startswith(prefix) for prefix in self.EXEMPT_PATH_PREFIXES):
             return True
 
         if not request.user or not request.user.is_authenticated:
@@ -43,7 +56,6 @@ class EnforceSubscriptionStatus(permissions.BasePermission):
             return True
 
         if not sub.is_write_allowed():
-            self.message = "Subscription expired past grace period. Account is in read-only mode."
             return False
 
         return True

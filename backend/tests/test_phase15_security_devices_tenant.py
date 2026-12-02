@@ -113,11 +113,12 @@ def test_third_device_login_rejected_and_logout_frees_slot(auth_setup):
     resp2 = client.post('/api/auth/otp/verify/', {'phone': phone, 'code': '222222', 'device_id': 'DEV_02'})
     assert resp2.status_code == 200
 
-    # Device 3 login (must be rejected!)
+    # Device 3 login (must return 409 with active device list!)
     otp3 = OTP.objects.create(phone=phone, code='333333', expires_at=timezone.now() + timedelta(minutes=5))
     resp3 = client.post('/api/auth/otp/verify/', {'phone': phone, 'code': '333333', 'device_id': 'DEV_03'})
-    assert resp3.status_code == 403
-    assert resp3.data['error'] == "This account is already active on 2 devices. Log out from one device to continue."
+    assert resp3.status_code == 409
+    assert resp3.data['error'] == "This account is active on 2 devices. Log out from one to continue."
+    assert len(resp3.data['active_devices']) == 2
 
     # Now logout Device 1
     client_dev1 = APIClient()
@@ -146,10 +147,10 @@ def test_revoke_device_from_settings_frees_slot(auth_setup):
     OTP.objects.create(phone=phone, code='222222', expires_at=timezone.now() + timedelta(minutes=5))
     client.post('/api/auth/otp/verify/', {'phone': phone, 'code': '222222', 'device_id': 'DEV_02'})
 
-    # 3rd device blocked
+    # 3rd device blocked with 409
     OTP.objects.create(phone=phone, code='333333', expires_at=timezone.now() + timedelta(minutes=5))
     resp_block = client.post('/api/auth/otp/verify/', {'phone': phone, 'code': '333333', 'device_id': 'DEV_03'})
-    assert resp_block.status_code == 403
+    assert resp_block.status_code == 409
 
     # Revoke DEV_01 via devices API
     client_auth = APIClient()

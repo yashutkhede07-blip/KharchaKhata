@@ -26,19 +26,19 @@ describe('Items Add Product visibility based on role', () => {
     expect(isCashier()).toBe(false);
   });
 
-  it('recognizes cashier role to hide the Naya product button', () => {
+  it('recognizes cashier role to hide the Add product button', () => {
     localStorage.setItem('sk_role', 'cashier');
     expect(getUserRole()).toBe('cashier');
     expect(isCashier()).toBe(true);
   });
 
-  it('recognizes manager role as authorized to see Naya product button', () => {
+  it('recognizes manager role as authorized to see Add product button', () => {
     localStorage.setItem('sk_role', 'manager');
     expect(getUserRole()).toBe('manager');
     expect(isCashier()).toBe(false);
   });
 
-  it('recognizes owner role as authorized to see Naya product button', () => {
+  it('recognizes owner role as authorized to see Add product button', () => {
     localStorage.setItem('sk_role', 'owner');
     expect(getUserRole()).toBe('owner');
     expect(isCashier()).toBe(false);

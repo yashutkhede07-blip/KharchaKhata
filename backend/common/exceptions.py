@@ -18,7 +18,12 @@ def api_exception_handler(exc, context):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    if isinstance(response.data, dict) and 'detail' in response.data and 'error' not in response.data:
-        response.data['error'] = str(response.data['detail'])
+    if isinstance(response.data, dict) and 'detail' in response.data:
+        if 'error' not in response.data:
+            response.data['error'] = str(response.data['detail'])
+        if 'code' not in response.data:
+            detail_code = getattr(response.data['detail'], 'code', None)
+            if detail_code:
+                response.data['code'] = str(detail_code)
 
     return response

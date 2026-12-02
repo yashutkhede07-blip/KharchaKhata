@@ -11,8 +11,13 @@ class FeatureFlagInline(admin.TabularInline):
 
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
-    list_display = ('name', 'interval', 'price_display', 'is_active', 'created_at')
-    list_filter = ('interval', 'is_active')
+    list_display = (
+        'name', 'interval', 'price_display',
+        'max_devices_per_login', 'max_employee_logins',
+        'is_best_value', 'is_active', 'created_at'
+    )
+    list_filter = ('interval', 'is_active', 'is_best_value')
+    list_editable = ('max_devices_per_login', 'max_employee_logins', 'is_best_value', 'is_active')
     inlines = [FeatureFlagInline]
 
     def price_display(self, obj):

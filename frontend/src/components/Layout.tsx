@@ -1,17 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Outlet, Link, useLocation } from 'react-router-dom';
+import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard, ShoppingCart, Users, Package, Layers,
   BookOpen, BarChart3, Settings, WifiOff, RefreshCw,
-  Sun, Moon, Globe
+  Sun, Moon, Globe, LogOut
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { db } from '../db';
+import { authApi } from '../services/auth';
+import { useAppStore } from '../store/AppStoreContext';
 
 export const Layout: React.FC = () => {
   const { t, i18n } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { setShopId } = useAppStore();
   const { theme, setTheme } = useTheme();
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
@@ -57,6 +61,11 @@ export const Layout: React.FC = () => {
     setTheme(isDark ? 'light' : 'dark');
   };
 
+  const handleLogout = async () => {
+    await authApi.logout(setShopId);
+    navigate('/login');
+  };
+
   const navItems = [
     { path: '/', label: t('dashboard'), icon: LayoutDashboard },
     { path: '/pos', label: t('pos'), icon: ShoppingCart, badge: 'F2' },
@@ -81,9 +90,6 @@ export const Layout: React.FC = () => {
             />
             <span className="font-bold text-sm tracking-tight text-foreground">
               Kharcha Khata
-            </span>
-            <span className="text-xs text-muted hidden sm:inline border-l border-border pl-2">
-              Ramesh Kirana
             </span>
           </Link>
         </div>
@@ -128,6 +134,17 @@ export const Layout: React.FC = () => {
               </>
             )}
           </div>
+
+          {/* Logout Button */}
+          <button
+            onClick={handleLogout}
+            className="flex items-center space-x-1 px-2 py-1 rounded-[4px] border border-border bg-surface hover:bg-surfaceHover text-xs font-medium text-foreground transition-colors cursor-pointer"
+            title="Log out"
+            aria-label="Log out"
+          >
+            <LogOut className="w-3.5 h-3.5 text-muted" />
+            <span className="hidden sm:inline">Log out</span>
+          </button>
         </div>
       </header>
 

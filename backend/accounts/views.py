@@ -1,10 +1,10 @@
 import os
+import re
 import uuid
-import secrets
 from datetime import timedelta
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.core.cache import cache
 from django_ratelimit.core import is_ratelimited
 from rest_framework.views import APIView
 from rest_framework import viewsets
@@ -14,24 +14,205 @@ from rest_framework.decorators import action
 
 from accounts.models import User, OTP, TokenBlocklist, ActiveSession, DeviceSession
 from accounts.serializers import (
-    SendOTPSerializer, VerifyOTPSerializer, UserSerializer, ActiveSessionSerializer,
+    SendOTPSerializer, VerifyOTPSerializer, SignupSendOTPSerializer,
+    SignupVerifySerializer, ResolveDeviceConflictSerializer,
+    UserSerializer, ActiveSessionSerializer,
     DeviceSessionSerializer, RefreshTokenInputSerializer, PlatformAdminLoginSerializer,
     mask_phone, mask_ip
 )
+from accounts.otp import get_otp_sender
 from accounts.sms import get_sms_backend
-from accounts.authentication import generate_tokens_for_user, decode_token, hash_token
+from accounts.authentication import (
+    generate_tokens_for_user, generate_conflict_token, decode_token, hash_token
+)
 from accounts.services import (
     check_device_limit_and_issue_tokens,
+    create_and_hash_otp,
     get_otp_max_attempts,
     get_user_primary_shop,
-    is_phone_locked_out,
+    get_user_role_for_shop,
+    is_otp_locked_out,
+    mask_email,
     record_auth_audit,
-    set_phone_lockout,
+    set_otp_lockout,
 )
 from common.middleware import get_client_ip, is_ip_allowed
 from shops.models import Shop, ShopMember, Role
-from subscriptions.models import SubscriptionStatus, Plan
+from subscriptions.models import Subscription, SubscriptionStatus, Plan
 from audit.models import AuditLogEntry, AuditAction
+
+
+DUPLICATE_PHONE_MSG = "This phone number already has a shop. Log in instead."
+
+
+def _derive_shop_prefix(shop_name: str) -> str:
+    letters = re.sub(r'[^A-Za-z0-9]', '', shop_name or '').upper()
+    return letters[:4] or 'KK'
+
+
+class SignupSendOTPView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = SignupSendOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        phone = serializer.validated_data['phone']
+        email = serializer.validated_data['email']
+
+        if User.objects.filter(phone=phone).exists() or Shop.objects.filter(owner__phone=phone).exists():
+            return Response(
+                {'error': DUPLICATE_PHONE_MSG, 'phone': [DUPLICATE_PHONE_MSG]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if User.objects.filter(email__iexact=email).exists():
+            return Response(
+                {'error': 'An account with this email already exists.', 'email': ['An account with this email already exists.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if is_otp_locked_out(phone=phone, email=email):
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        raw_req = getattr(request, '_request', request)
+        if is_ratelimited(raw_req, group='otp_send_email', key=lambda g, r: email, rate='3/10m', method='POST', increment=True):
+            return Response(
+                {'error': 'Too many OTP requests for this email. Please wait 10 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        if is_ratelimited(raw_req, group='otp_send_ip', key='ip', rate='10/10m', method='POST', increment=True):
+            return Response(
+                {'error': 'Too many OTP requests from this network. Please wait 10 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        _, code = create_and_hash_otp(phone=phone, email=email)
+        get_otp_sender().send_otp(email, code, context={'purpose': 'signup', 'phone': phone})
+
+        return Response({
+            'message': 'Verification code sent to your email.',
+            'phone': phone,
+            'email_masked': mask_email(email),
+            'expires_in_seconds': 300,
+        }, status=status.HTTP_200_OK)
+
+
+class SignupVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = SignupVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        shop_name = serializer.validated_data['shop_name']
+        owner_name = serializer.validated_data['owner_name']
+        phone = serializer.validated_data['phone']
+        email = serializer.validated_data['email']
+        owner_pin = serializer.validated_data['owner_pin']
+        code = serializer.validated_data['code']
+        device_id = request.headers.get('X-Device-ID') or serializer.validated_data.get('device_id') or str(uuid.uuid4())
+        device_name = serializer.validated_data.get('device_name', '')
+        ip = get_client_ip(request)
+        user_agent = request.META.get('HTTP_USER_AGENT', '')
+
+        if User.objects.filter(phone=phone).exists() or Shop.objects.filter(owner__phone=phone).exists():
+            return Response(
+                {'error': DUPLICATE_PHONE_MSG, 'phone': [DUPLICATE_PHONE_MSG]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if User.objects.filter(email__iexact=email).exists():
+            return Response(
+                {'error': 'An account with this email already exists.', 'email': ['An account with this email already exists.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if is_otp_locked_out(phone=phone, email=email):
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        otp_record = OTP.objects.filter(phone=phone, is_verified=False).order_by('-created_at').first()
+        if not otp_record or otp_record.is_expired:
+            return Response({'error': 'OTP has expired or is invalid.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not otp_record.email or otp_record.email.lower() != email:
+            return Response({'error': 'Phone and email do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if otp_record.is_locked:
+            set_otp_lockout(phone=phone, email=email)
+            return Response(
+                {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        max_attempts = get_otp_max_attempts()
+        if not otp_record.verify_code(code):
+            otp_record.attempts_count += 1
+            otp_record.save(update_fields=['attempts_count'])
+            remaining = max(0, max_attempts - otp_record.attempts_count)
+            if otp_record.attempts_count >= max_attempts:
+                set_otp_lockout(phone=phone, email=email)
+                return Response(
+                    {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+            return Response({
+                'error': 'Incorrect OTP.',
+                'remaining_attempts': remaining,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            with transaction.atomic():
+                otp_record.is_verified = True
+                otp_record.save(update_fields=['is_verified'])
+
+                user = User.objects.create_user(phone=phone, email=email, full_name=owner_name)
+                shop = Shop.objects.create(
+                    name=shop_name,
+                    prefix=_derive_shop_prefix(shop_name),
+                    owner=user,
+                    owner_pin=owner_pin,
+                )
+                ShopMember.objects.create(
+                    shop=shop,
+                    user=user,
+                    role=Role.OWNER,
+                    can_edit_past_bills=True,
+                    can_view_reports=True,
+                )
+                now = timezone.now()
+                Subscription.objects.create(
+                    shop=shop,
+                    status=SubscriptionStatus.TRIAL,
+                    trial_start=now,
+                    trial_end=now + timedelta(days=14),
+                )
+        except IntegrityError:
+            return Response(
+                {'error': DUPLICATE_PHONE_MSG, 'phone': [DUPLICATE_PHONE_MSG]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        tokens, _conflict = check_device_limit_and_issue_tokens(
+            user=user,
+            user_shop=shop,
+            device_id=device_id,
+            device_name=device_name,
+            ip=ip,
+            user_agent=user_agent,
+        )
+
+        return Response({
+            'tokens': tokens,
+            'user': UserSerializer(user).data,
+            'shop_id': str(shop.id),
+            'role': 'owner',
+        }, status=status.HTTP_201_CREATED)
 
 
 class SendOTPView(APIView):
@@ -41,16 +222,45 @@ class SendOTPView(APIView):
         serializer = SendOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         phone = serializer.validated_data['phone']   # already E.164 (+91XXXXXXXXXX)
+        requested_email = serializer.validated_data.get('email', '')
+        require_account = serializer.validated_data.get('require_account', False)
 
-        # SEC-04: reject while phone is in lockout
-        if is_phone_locked_out(phone):
+        user = User.objects.filter(phone=phone, deleted_at__isnull=True).first()
+        if require_account and not user:
+            return Response(
+                {'error': 'No shop found for this phone number. Sign up instead.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        target_email = requested_email
+        if user and user.email:
+            if requested_email and requested_email != user.email.lower():
+                return Response(
+                    {'error': 'Phone and email do not match the same account.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            target_email = user.email.lower()
+        elif requested_email and User.objects.filter(email__iexact=requested_email).exclude(phone=phone).exists():
+            return Response(
+                {'error': 'Phone and email do not match the same account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # SEC-04: reject while phone or email is in lockout
+        if is_otp_locked_out(phone=phone, email=target_email):
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        # Rate limit per phone (3/10m) & per IP (10/10m) via django-ratelimit
+        # Rate limit per email (3/10m), per phone (3/10m) & per IP (10/10m) via django-ratelimit
         raw_req = getattr(request, '_request', request)
+        if target_email and is_ratelimited(raw_req, group='otp_send_email', key=lambda g, r: target_email, rate='3/10m', method='POST', increment=True):
+            return Response(
+                {'error': 'Too many OTP requests for this email. Please wait 10 minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
         if is_ratelimited(raw_req, group='otp_send_phone', key=lambda g, r: phone, rate='3/10m', method='POST', increment=True):
             return Response(
                 {'error': 'Too many OTP requests for this phone. Please wait 10 minutes.'},
@@ -63,22 +273,19 @@ class SendOTPView(APIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        # Generate 6-digit numeric OTP; 5-minute expiry
-        code = f"{secrets.randbelow(900000) + 100000:06d}"
-        expires_at = timezone.now() + timedelta(minutes=5)
+        # Generate 6-digit numeric OTP stored hashed; 5-minute expiry
+        _, code = create_and_hash_otp(phone=phone, email=target_email)
 
-        OTP.objects.create(
-            phone=phone,
-            code=code,
-            expires_at=expires_at
-        )
-
-        sms_backend = get_sms_backend()
-        sms_backend.send_otp(phone, code)
+        if target_email:
+            get_otp_sender().send_otp(target_email, code, context={'purpose': 'login', 'phone': phone})
+        else:
+            # Stub SMS path only when an unregistered test fixture calls /otp/send/ without email
+            get_sms_backend().send_otp(phone, code)
 
         return Response({
             'message': 'OTP sent successfully.',
             'phone': phone,
+            'email_masked': mask_email(target_email),
             'expires_in_seconds': 300
         }, status=status.HTTP_200_OK)
 
@@ -90,10 +297,11 @@ class VerifyOTPView(APIView):
         serializer = VerifyOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         phone = serializer.validated_data['phone']   # E.164
+        provided_email = serializer.validated_data.get('email', '')
         code = serializer.validated_data['code']
         device_id = request.headers.get('X-Device-ID') or serializer.validated_data.get('device_id') or str(uuid.uuid4())
         device_name = serializer.validated_data.get('device_name', '')
-        ip = request.META.get('REMOTE_ADDR', '127.0.0.1')
+        ip = get_client_ip(request)
         user_agent = request.META.get('HTTP_USER_AGENT', '')
 
         # Rate limit verification attempts by IP via django-ratelimit
@@ -104,8 +312,11 @@ class VerifyOTPView(APIView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        # Reject while phone is in lockout
-        if is_phone_locked_out(phone):
+        existing_user = User.objects.filter(phone=phone, deleted_at__isnull=True).first()
+        record_email = provided_email or (existing_user.email.lower() if existing_user and existing_user.email else '')
+
+        # Reject while phone or email is in lockout
+        if is_otp_locked_out(phone=phone, email=record_email):
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -113,25 +324,39 @@ class VerifyOTPView(APIView):
 
         otp_record = OTP.objects.filter(phone=phone, is_verified=False).order_by('-created_at').first()
 
+        # Verify phone and email match the same account / OTP record
+        if provided_email:
+            if otp_record and otp_record.email and otp_record.email.lower() != provided_email:
+                return Response({'error': 'Phone and email do not match the same account.'}, status=status.HTTP_400_BAD_REQUEST)
+            if existing_user and existing_user.email and existing_user.email.lower() != provided_email:
+                return Response({'error': 'Phone and email do not match the same account.'}, status=status.HTTP_400_BAD_REQUEST)
+            if User.objects.filter(email__iexact=provided_email).exclude(phone=phone).exists():
+                return Response({'error': 'Phone and email do not match the same account.'}, status=status.HTTP_400_BAD_REQUEST)
+
         if not otp_record or otp_record.is_expired:
             return Response({'error': 'OTP has expired or is invalid.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        if existing_user and existing_user.email and otp_record.email and otp_record.email.lower() != existing_user.email.lower():
+            return Response({'error': 'Phone and email do not match the same account.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        lock_email = otp_record.email or record_email
+
         if otp_record.is_locked:
-            set_phone_lockout(phone)
+            set_otp_lockout(phone=phone, email=lock_email)
             return Response(
                 {'error': 'Maximum attempts exceeded. Account locked for 15 minutes.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
         max_attempts = get_otp_max_attempts()
-        if otp_record.code != code:
+        if not otp_record.verify_code(code):
             otp_record.attempts_count += 1
             otp_record.save(update_fields=['attempts_count'])
             remaining = max(0, max_attempts - otp_record.attempts_count)
 
             if otp_record.attempts_count >= max_attempts:
-                set_phone_lockout(phone)
-                u = User.objects.filter(phone=phone).first()
+                set_otp_lockout(phone=phone, email=lock_email)
+                u = existing_user
                 s = get_user_primary_shop(u) if u else None
                 record_auth_audit(
                     shop=s,
@@ -174,7 +399,7 @@ class VerifyOTPView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        tokens, limit_error = check_device_limit_and_issue_tokens(
+        tokens, conflict_info = check_device_limit_and_issue_tokens(
             user=user,
             user_shop=user_shop,
             device_id=device_id,
@@ -182,15 +407,96 @@ class VerifyOTPView(APIView):
             ip=ip,
             user_agent=user_agent,
         )
-        if limit_error:
-            return Response({'error': limit_error}, status=status.HTTP_403_FORBIDDEN)
+        if conflict_info:
+            conflict_token = generate_conflict_token(
+                user,
+                device_id=device_id,
+                device_name=device_name,
+                user_agent=user_agent,
+            )
+            return Response({
+                'error': conflict_info['error'],
+                'code': 'DEVICE_LIMIT_REACHED',
+                'conflict_token': conflict_token,
+                'active_devices': conflict_info['active_devices'],
+            }, status=status.HTTP_409_CONFLICT)
 
-        # Determine the user's role in this shop so the frontend can gate UI.
-        role_value = 'owner'
-        if user_shop and user_shop.owner != user:
-            member = ShopMember.objects.filter(shop=user_shop, user=user).first()
-            role_value = member.role if member else 'owner'
+        role_value = get_user_role_for_shop(user, user_shop)
 
+        return Response({
+            'tokens': tokens,
+            'user': UserSerializer(user).data,
+            'shop_id': str(user_shop.id) if user_shop else None,
+            'role': role_value,
+        }, status=status.HTTP_200_OK)
+
+
+class ResolveDeviceConflictView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = ResolveDeviceConflictSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        raw_token = serializer.validated_data['conflict_token']
+        target_session_id = serializer.validated_data['device_session_id']
+
+        try:
+            payload = decode_token(raw_token)
+        except exceptions.AuthenticationFailed as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if payload.get('token_type') != 'device_conflict':
+            return Response({'error': 'Invalid conflict resolution token.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(id=payload.get('user_id'), is_active=True, deleted_at__isnull=True).first()
+        if not user:
+            return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        target_session = DeviceSession.objects.filter(
+            id=target_session_id,
+            user=user,
+            revoked_at__isnull=True,
+        ).first()
+        if not target_session:
+            return Response({'error': 'Active device session not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        target_session.revoked_at = timezone.now()
+        target_session.save(update_fields=['revoked_at'])
+        ActiveSession.objects.filter(user=user, device_id=target_session.device_id).delete()
+
+        record_auth_audit(
+            shop=target_session.shop,
+            user=user,
+            model_name='DeviceSession',
+            record_id=str(target_session.id),
+            action=AuditAction.DEVICE_REVOKED,
+            notes=f"Device session {target_session.device_id[:8]} logged out during login conflict resolution",
+        )
+
+        user_shop = get_user_primary_shop(user)
+        ip = get_client_ip(request)
+        user_agent = request.META.get('HTTP_USER_AGENT', '') or payload.get('user_agent', '')
+        device_id = payload.get('device_id') or request.headers.get('X-Device-ID') or str(uuid.uuid4())
+        device_name = payload.get('device_name', '')
+
+        tokens, conflict_info = check_device_limit_and_issue_tokens(
+            user=user,
+            user_shop=user_shop,
+            device_id=device_id,
+            device_name=device_name,
+            ip=ip,
+            user_agent=user_agent,
+        )
+        if conflict_info:
+            new_token = generate_conflict_token(user, device_id=device_id, device_name=device_name, user_agent=user_agent)
+            return Response({
+                'error': conflict_info['error'],
+                'code': 'DEVICE_LIMIT_REACHED',
+                'conflict_token': new_token,
+                'active_devices': conflict_info['active_devices'],
+            }, status=status.HTTP_409_CONFLICT)
+
+        role_value = get_user_role_for_shop(user, user_shop)
         return Response({
             'tokens': tokens,
             'user': UserSerializer(user).data,
@@ -265,7 +571,7 @@ class LogoutView(APIView):
 
     def post(self, request):
         user = request.user
-        device_id = getattr(request, 'device_id', None) or request.data.get('device_id')
+        device_id = getattr(request, 'device_id', None) or request.headers.get('X-Device-ID') or request.data.get('device_id')
         jti = getattr(request, 'auth_jti', None)
 
         if jti:
@@ -406,7 +712,7 @@ class PlatformAdminLoginView(APIView):
 
         # Verify OTP
         otp_record = OTP.objects.filter(phone=phone, is_verified=False).order_by('-created_at').first()
-        if not otp_record or otp_record.is_expired or otp_record.code != code:
+        if not otp_record or otp_record.is_expired or not otp_record.verify_code(code):
             return Response({'error': 'Invalid or expired OTP.'}, status=status.HTTP_400_BAD_REQUEST)
 
         otp_record.is_verified = True
@@ -414,6 +720,7 @@ class PlatformAdminLoginView(APIView):
 
         device_id = request.headers.get('X-Device-Id', str(uuid.uuid4()))
         tokens = generate_tokens_for_user(user, device_id=device_id)
+        user_shop = get_user_primary_shop(user)
 
         try:
             AuditLogEntry.objects.create(

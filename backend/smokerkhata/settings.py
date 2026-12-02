@@ -25,10 +25,20 @@ env = environ.Env(
     GEMINI_FALLBACK_MODEL=(str, 'gemini-2.5-flash-lite'),
     ADMIN_ALLOWED_IPS=(str, ''),
     TRUSTED_PROXY_IPS=(str, ''),
+    RAZORPAY_KEY_ID=(str, ''),
+    RAZORPAY_KEY_SECRET=(str, ''),
     RAZORPAY_WEBHOOK_SECRET=(str, 'test_secret'),
     PLAY_BILLING_WEBHOOK_SECRET=(str, ''),
     OTP_LOCKOUT_SECONDS=(int, 900),
     OTP_MAX_VERIFY_ATTEMPTS=(int, 3),
+    OTP_SENDER=(str, 'accounts.otp.email.EmailOTPSender'),
+    EMAIL_BACKEND=(str, 'django.core.mail.backends.console.EmailBackend'),
+    EMAIL_HOST=(str, 'smtp-relay.brevo.com'),
+    EMAIL_PORT=(int, 587),
+    EMAIL_USE_TLS=(bool, True),
+    EMAIL_HOST_USER=(str, ''),
+    EMAIL_HOST_PASSWORD=(str, ''),
+    DEFAULT_FROM_EMAIL=(str, 'Kharcha Khata <no-reply@kharchakhata.com>'),
 )
 
 # Read .env file if it exists
@@ -57,6 +67,8 @@ GEMINI_PRIMARY_MODEL = env('GEMINI_PRIMARY_MODEL')
 GEMINI_FALLBACK_MODEL = env('GEMINI_FALLBACK_MODEL')
 ADMIN_ALLOWED_IPS = env('ADMIN_ALLOWED_IPS')
 TRUSTED_PROXY_IPS = env('TRUSTED_PROXY_IPS')
+RAZORPAY_KEY_ID = env('RAZORPAY_KEY_ID')
+RAZORPAY_KEY_SECRET = env('RAZORPAY_KEY_SECRET')
 RAZORPAY_WEBHOOK_SECRET = env('RAZORPAY_WEBHOOK_SECRET')
 PLAY_BILLING_WEBHOOK_SECRET = env('PLAY_BILLING_WEBHOOK_SECRET')
 APP_NAME = 'Kharcha Khata'
@@ -232,8 +244,16 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'common.exceptions.api_exception_handler',
 }
 
-# SMS Provider Backend
+# SMS & Email OTP Provider Backends
 SMS_BACKEND = env('SMS_BACKEND')
+OTP_SENDER = env('OTP_SENDER')
+EMAIL_BACKEND = env('EMAIL_BACKEND')
+EMAIL_HOST = env('EMAIL_HOST')
+EMAIL_PORT = env('EMAIL_PORT')
+EMAIL_USE_TLS = env('EMAIL_USE_TLS')
+EMAIL_HOST_USER = env('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL')
 
 # Security settings in production
 if not DEBUG:

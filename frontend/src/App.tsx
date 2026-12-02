@@ -13,6 +13,8 @@ import { Stock } from './pages/Stock';
 import { CashBook } from './pages/CashBook';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { Subscription } from './pages/Subscription';
+import { Setup } from './pages/Setup';
 
 export const App: React.FC = () => {
   return (
@@ -21,7 +23,8 @@ export const App: React.FC = () => {
         <AppStoreProvider>
           <BrowserRouter>
             <Routes>
-              <Route path="/login" element={<Login />} />
+              <Route path="/login" element={<Login initialMode="LOGIN" />} />
+              <Route path="/signup" element={<Login initialMode="SIGNUP" />} />
               <Route path="/" element={<Layout />}>
                 <Route index element={<Dashboard />} />
                 <Route path="pos" element={<PosBilling />} />
@@ -31,6 +34,8 @@ export const App: React.FC = () => {
                 <Route path="cashbook" element={<CashBook />} />
                 <Route path="reports" element={<Reports />} />
                 <Route path="settings" element={<Settings />} />
+                <Route path="subscription" element={<Subscription />} />
+                <Route path="setup" element={<Setup />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

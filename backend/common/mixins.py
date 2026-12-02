@@ -12,10 +12,15 @@ class ShopContextMixin:
     """
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
+        if any(request.path.startswith(p) for p in ('/api/subscriptions/', '/api/reports/')):
+            return
         if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.user and request.user.is_authenticated and not request.user.is_superuser:
             shop = self.get_shop()
             if shop and hasattr(shop, 'subscription') and not shop.subscription.is_write_allowed():
-                raise exceptions.PermissionDenied("Subscription expired past grace period. Account is in read-only mode.")
+                raise exceptions.PermissionDenied(
+                    "Subscription required. Your free trial has ended; please choose a plan to continue.",
+                    code='SUBSCRIPTION_REQUIRED',
+                )
 
     def get_shop(self):
         user = self.request.user

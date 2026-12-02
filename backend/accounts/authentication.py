@@ -59,6 +59,22 @@ def generate_tokens_for_user(user: User, device_id: str = '', device_name: str =
     }
 
 
+def generate_conflict_token(user: User, device_id: str, device_name: str = '', user_agent: str = '') -> str:
+    """Short-lived token allowing a user who passed OTP verification to resolve a 2-device limit."""
+    now = datetime.now(dt_timezone.utc)
+    payload = {
+        'token_type': 'device_conflict',
+        'jti': str(uuid.uuid4()),
+        'user_id': str(user.id),
+        'device_id': device_id,
+        'device_name': device_name,
+        'user_agent': user_agent[:256] if user_agent else '',
+        'exp': int((now + timedelta(minutes=5)).timestamp()),
+        'iat': int(now.timestamp()),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
 def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])

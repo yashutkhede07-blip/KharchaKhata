@@ -7,17 +7,17 @@ export const Dashboard: React.FC = () => {
 
   const metrics = [
     { label: t('todaySales'), value: '₹6,480.00', hint: '18 bills' },
-    { label: t('cashInDrawer'), value: '₹4,120.00', hint: 'Galla barabar' },
-    { label: t('totalUdhaar'), value: '₹12,850.00', hint: '16 grahak baqaya' },
+    { label: t('cashInDrawer'), value: '₹4,120.00', hint: t('cashBalanced') },
+    { label: t('totalUdhaar'), value: '₹12,850.00', hint: t('customersPending', { count: 16 }) },
     { label: t('lowStockCount'), value: '3 items', hint: 'Gold Flake, Thums Up' },
   ];
 
   const recentBills = [
-    { id: 'BILL-1042', time: '11:42 AM', items: 'Gold Flake Kings (2), Chai (1)', total: '46.00', mode: 'CASH', customer: 'Counter Grahak' },
+    { id: 'BILL-1042', time: '11:42 AM', items: 'Gold Flake Kings (2), Chai (1)', total: '46.00', mode: 'CASH', customer: 'Counter Customer' },
     { id: 'BILL-1041', time: '11:28 AM', items: 'Classic Milds (1), Thums Up (1)', total: '40.00', mode: 'UPI', customer: 'Sonu Bhai' },
     { id: 'BILL-1040', time: '11:15 AM', items: 'Maggi Masala (2), Gold Flake (1)', total: '88.00', mode: 'UDHAAR', customer: 'Ramesh Sharma' },
-    { id: 'BILL-1039', time: '10:55 AM', items: 'Lays Chips (2), Sting Drink (1)', total: '40.00', mode: 'CASH', customer: 'Counter Grahak' },
-    { id: 'BILL-1038', time: '10:30 AM', items: 'Wills Navy Cut (1), Chai (2)', total: '34.00', mode: 'CASH', customer: 'Counter Grahak' },
+    { id: 'BILL-1039', time: '10:55 AM', items: 'Lays Chips (2), Sting Drink (1)', total: '40.00', mode: 'CASH', customer: 'Counter Customer' },
+    { id: 'BILL-1038', time: '10:30 AM', items: 'Wills Navy Cut (1), Chai (2)', total: '34.00', mode: 'CASH', customer: 'Counter Customer' },
   ];
 
   const weeklyBars = [
@@ -36,21 +36,21 @@ export const Dashboard: React.FC = () => {
       {/* Top Shop Bar */}
       <div className="flex items-center justify-between border-b border-border pb-3">
         <div>
-          <h1 className="text-base font-bold text-foreground">Dukan Khata &amp; Hisaab</h1>
-          <p className="text-xs text-muted">Ramesh Kirana • Aaj ki dukan rokad</p>
+          <h1 className="text-base font-bold text-foreground">{t('shopLedgerAccounts')}</h1>
+          <p className="text-xs text-muted">Ramesh Kirana • {t('dailyCashBalance')}</p>
         </div>
         <div className="flex items-center space-x-2">
           <Link
             to="/pos"
             className="h-8 px-3 bg-primary text-primaryForeground font-semibold text-xs rounded-[6px] flex items-center justify-center hover:opacity-90 cursor-pointer"
           >
-            + Naya Bill (F2)
+            + {t('newBill')} (F2)
           </Link>
           <Link
             to="/customers"
             className="h-8 px-3 border border-border bg-surface hover:bg-surfaceHover text-foreground font-medium text-xs rounded-[6px] flex items-center justify-center cursor-pointer"
           >
-            Udhaar Dekhein
+            {t('viewCredit')}
           </Link>
         </div>
       </div>
@@ -74,8 +74,8 @@ export const Dashboard: React.FC = () => {
       {/* Weekly Earnings Bar Chart - Minimal Black/Gray */}
       <div className="border border-border bg-surface rounded-[4px] p-3 space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-foreground">Hafte Ki Bikri (Weekly Earnings)</span>
-          <span className="font-mono text-muted">Kul: ₹47,280 • Pichle hafte se +12%</span>
+          <span className="font-semibold text-foreground">{t('weeklySales')}</span>
+          <span className="font-mono text-muted">{t('weeklySalesTotal')}</span>
         </div>
         <div className="grid grid-cols-7 gap-2 pt-3 items-end h-28 border-b border-border pb-1">
           {weeklyBars.map((bar) => {
@@ -97,9 +97,9 @@ export const Dashboard: React.FC = () => {
       {/* Recent Bills - Dense Table with Sticky Header */}
       <div className="border border-border bg-surface rounded-[4px] overflow-hidden">
         <div className="p-3 border-b border-border flex items-center justify-between">
-          <span className="text-xs font-semibold text-foreground">Aaj Ke Bills (Recent Bills)</span>
+          <span className="text-xs font-semibold text-foreground">{t('recentBills')}</span>
           <Link to="/reports" className="text-xs text-muted hover:text-foreground underline">
-            Sabhi bills dekhein →
+            {t('viewAllBills')}
           </Link>
         </div>
 
@@ -109,9 +109,9 @@ export const Dashboard: React.FC = () => {
               <tr>
                 <th className="w-24">Bill No</th>
                 <th className="w-20">Time</th>
-                <th>Grahak / Samaan</th>
+                <th>{t('customerProduct')}</th>
                 <th className="w-20">Mode</th>
-                <th className="w-28 text-right">Rakam (₹)</th>
+                <th className="w-28 text-right">{t('amountRupees')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -125,7 +125,7 @@ export const Dashboard: React.FC = () => {
                   </td>
                   <td>
                     <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 border border-border rounded-[2px] text-foreground">
-                      {b.mode}
+                      {(b.mode === 'UDHAAR' ? t('udhaar') : b.mode).toUpperCase()}
                     </span>
                   </td>
                   <td className="text-right font-mono font-bold text-sm text-foreground tabular-nums">

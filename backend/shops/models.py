@@ -17,6 +17,11 @@ class Shop(UUIDModel, TimeStampedModel, SoftDeleteModel):
     max_cashier_discount_percent = models.PositiveIntegerField(default=10)
     max_cashier_discount_paise = models.BigIntegerField(default=5000)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['owner'], name='unique_shop_owner')
+        ]
+
     def __str__(self):
         return f"{self.name} ({self.prefix})"
 

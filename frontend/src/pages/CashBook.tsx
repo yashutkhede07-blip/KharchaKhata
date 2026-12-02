@@ -51,7 +51,7 @@ export const CashBook: React.FC = () => {
   const [expenseSuccess, setExpenseSuccess] = useState('');
 
   const [cashTransactions, setCashTransactions] = useState<CashTxn[]>([
-    { id: '1', time: '09:30 AM', type: 'IN', amount: 500.00, category: 'Udhaar Recovered', notes: 'Ramesh Sharma payment' },
+    { id: '1', time: '09:30 AM', type: 'IN', amount: 500.00, category: 'Credit Recovered', notes: 'Ramesh Sharma payment' },
     { id: '2', time: '11:15 AM', type: 'OUT', amount: 350.00, category: 'Milk & Bread Delivery', notes: 'Morning bakery supplier' },
     { id: '3', time: '03:45 PM', type: 'OUT', amount: 120.00, category: 'Tea & Snacks', notes: 'Counter expense' },
   ]);
@@ -435,7 +435,7 @@ export const CashBook: React.FC = () => {
                   <option value="Supplier Delivery">Supplier Delivery / Wholesale</option>
                   <option value="Milk & Bread">Milk, Bread, Eggs, Ice</option>
                   <option value="Tea & Snacks">Tea & Staff Snacks</option>
-                  <option value="Udhaar Recovered">Udhaar Cash Recovery</option>
+                  <option value="Udhaar Recovered">{t('creditRecovery')}</option>
                   <option value="Owner Injected">Owner Float Injection</option>
                   <option value="Personal Withdrawal">Owner Personal Withdrawal</option>
                   <option value="Electricity / Rent">Utility / Shop Rent</option>
